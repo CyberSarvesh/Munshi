@@ -1,0 +1,37 @@
+"""Runtime configuration, read from environment variables (see .env.example)."""
+import os
+from dataclasses import dataclass
+
+try:  # optional
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:
+    pass
+
+
+@dataclass(frozen=True)
+class Settings:
+    sie_base_url: str | None = os.getenv("SIE_BASE_URL") or None
+    sie_api_key: str | None = os.getenv("SIE_API_KEY") or None
+
+    # Model ids served by SIE - all swappable
+    embed_model: str = os.getenv("MUNSHI_EMBED_MODEL", "BAAI/bge-m3")
+    rerank_model: str = os.getenv("MUNSHI_RERANK_MODEL", "BAAI/bge-reranker-v2-m3")
+    extract_model: str = os.getenv("MUNSHI_EXTRACT_MODEL", "urchade/gliner_multi-v2.1")
+
+    # Planner / negotiator LLM (any OpenAI-compatible endpoint, or SIE generate)
+    llm_base_url: str | None = os.getenv("LLM_BASE_URL") or None
+    llm_api_key: str | None = os.getenv("LLM_API_KEY") or None
+    llm_model: str = os.getenv("LLM_MODEL", "gpt-4o-mini")
+
+    # Business profile - drives the legal escalation rules
+    business_name: str = os.getenv("MUNSHI_BUSINESS_NAME", "Gupta Agencies")
+    udyam_registered_mse: bool = os.getenv("MUNSHI_UDYAM_MSE", "true").lower() == "true"
+
+    @property
+    def offline(self) -> bool:
+        """True when no SIE server is configured - Munshi then uses local fallbacks."""
+        return self.sie_base_url is None and self.sie_api_key is None
+
+
+settings = Settings()
