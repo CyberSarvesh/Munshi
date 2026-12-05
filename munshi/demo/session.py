@@ -1,0 +1,347 @@
+"""Demo session: the owner's WhatsApp chat with Munshi, plus each debtor's chat with the business.
+
+All the thinking is done by the real agents (Pipeline, Strategist, Guardian, Credit Gate, ...).
+This file only turns their output into WhatsApp-style messages and parses the owner's replies.
+Nothing is ever sent anywhere: every "send" lands in an on-screen debtor chat.
+"""
+from __future__ import annotations
+
+from ..fmt import inr
+
+import copy
+import re
+from datetime import timedelta
+
+from .. import mock_data as m
+from ..agents import credit_gate, guardian, negotiator
+from ..memory import RelationshipMemory
+from ..pipeline import Pipeline
+from ..promises import parse_amount
+from ..schemas import Decision, Intent, Invoice, Tone
+
+BUSINESS = "Gupta Agencies"
+OWNER = "Rajesh Gupta"
+TONE_EMOJI = {Tone.WARM: "🟢", Tone.FIRM: "🟠", Tone.PLAN: "🔵", Tone.FORMAL: "🔒",
+              Tone.PAUSE: "⏸️", Tone.ESCALATE: "📞"}
+VIOLATION_TEXT = {
+    "threat": "isme **dhamki** hai",
+    "shaming": "isme **badnaami / sharminda** karne wali baat hai",
+    "third_party": "isme **kisi aur ko involve** karne ki baat hai",
+    "abuse": "isme **gaali** hai",
+    "fake_legal": "isme **jhooti legal dhamki** hai",
+    "formal_needs_owner": "formal notice sirf **aapki approval** se jaata hai",
+    "contact_while_paused": "is debtor ko abhi **message nahi** bhejna chahiye",
+}
+
+
+class DemoSession:
+    def __init__(self, use_memory: bool = True) -> None:
+        self.use_memory = use_memory
+        self.reset()
+
+    # ------------------------------------------------------------ setup
+    def reset(self) -> None:
+        self.debtors = copy.deepcopy(m.DEBTORS)
+        self.invoices = copy.deepcopy(m.INVOICES)
+        self.promises = copy.deepcopy(m.PROMISES)
+        self.day = m.TODAY
+        mem = None
+        if self.use_memory:
+            mem = RelationshipMemory()
+            for d in self.debtors:
+                for n in d.notes:
+                    mem.add(d.id, n)
+            for did, text, kind in m.MEMORY:
+                mem.add(did, text, kind)
+        self.pipe = Pipeline(self.debtors, self.invoices, self.promises, BUSINESS, mem)
+        self.owner_chat: list[dict] = []
+        self.debtor_chats: dict[str, list[dict]] = {d.id: [] for d in self.debtors}
+        self.trace: list[str] = []
+        self.minutes = 8 * 60
+        self.focus: dict | None = None
+        self.status: dict[str, str] = {}
+        self.items: list[Decision] = []
+        self.decs: dict[str, Decision] = {}
+        self._morning()
+
+    def _clock(self) -> str:
+        h, mi = divmod(self.minutes, 60)
+        self.minutes += 1
+        return f"{(h - 1) % 12 + 1}:{mi:02d} {'AM' if h < 12 else 'PM'}"
+
+    def _say(self, text: str, who: str = "munshi") -> None:
+        self.owner_chat.append({"who": who, "text": text, "time": self._clock()})
+
+    def _to_debtor(self, did: str, text: str, who: str = "business") -> None:
+        self.debtor_chats[did].append({"who": who, "text": text, "time": self._clock()})
+
+    def _t(self, line: str) -> None:
+        self.trace.append(line)
+
+    def _deb(self, did: str):
+        return next(d for d in self.debtors if d.id == did)
+
+    def _morning(self) -> None:
+        brief, text, decs = self.pipe.morning(self.day)
+        self.decs = {d.debtor_id: d for d in decs}
+        self.items = list(brief.chase)
+        self._say(text)
+        self._t(f"brief -> {len(brief.chase)} drafts, {len(brief.owner_only)} owner-only")
+
+    def _find(self, query: str) -> Decision | None:
+        q = query.strip().lower()
+        if q.isdigit():
+            n = int(q)
+            return self.items[n - 1] if 1 <= n <= len(self.items) else None
+        for d in self.debtors:
+            if q and (q in d.name.lower() or q in d.shop.lower()) and d.id in self.decs:
+                return self.decs[d.id]
+        return None
+
+    # ------------------------------------------------------------ owner side
+    def owner_text(self, raw: str) -> None:
+        t = raw.strip()
+        if not t:
+            return
+        self._say(t, "owner")
+        low = t.lower()
+
+        if self.focus and self.focus["kind"] == "safe" and re.fullmatch(r"(haan|ha|yes|ok|okay|han)\.?", low):
+            return self._safe_version()
+        edit = re.match(r"^\s*(\d)\s*(?:--|—|–|-|:)\s*(.+)$", t, re.S)
+        if edit:
+            return self._edit(int(edit.group(1)), edit.group(2))
+        why = re.match(r"^\s*why\s+(.+?)\??\s*$", low)
+        if why:
+            return self._why(why.group(1))
+        if low in ("approve", "plan") and self.focus and self.focus["kind"] == "formal":
+            return self._formal(low)
+        if low in ("ok", "okay", "confirm") and self.focus and self.focus["kind"] == "order":
+            return self._confirm_order()
+        if low in ("a", "b", "c") and self.focus and self.focus["kind"] == "dispute":
+            return self._dispute_choice(low)
+        if re.fullmatch(r"[123]", low):
+            return self._number(int(low))
+        d = self._find(low)
+        if d:
+            return self._card(d)
+        self._say("Main samajh nahi paya 🙏 Try: *1* (draft bhejo) · *why 1* · *why meena* · *sharma* · *OK*")
+
+    def _number(self, n: int) -> None:
+        f = self.focus
+        if f and f["kind"] == "draft":
+            if n == 1:
+                return self._send(f["did"])
+            if n == 2:
+                return self._say("Likhiye: *2 -- aapka naya message*")
+            self.focus = None
+            self.status[f["did"]] = "skipped"
+            return self._say("Skip kar diya ⏭️")
+        if 1 <= n <= len(self.items):
+            return self._send(self.items[n - 1].debtor_id)
+        self._say("Is number ka koi draft nahi hai.")
+
+    def _why(self, who: str) -> None:
+        d = self._find(who)
+        if not d:
+            return self._say(f"'{who}' nahi mila. Try *why 1* ya *why meena*.")
+        self._card(d)
+
+    def _card(self, d: Decision) -> None:
+        deb = self._deb(d.debtor_id)
+        lines = [f"**{deb.name} -- {d.tone.value}** {TONE_EMOJI[d.tone]}"]
+        lines += [("🧠 " + e[8:]) if e.startswith("Memory: ") else f"- {e}" for e in d.evidence]
+        lines.append("")
+        if d.tone in (Tone.WARM, Tone.FIRM, Tone.PLAN):
+            lines += ["Draft:", f"_{d.draft}_", "", "Reply **1** to send · **2** to edit · **3** to skip"]
+            self.focus = {"kind": "draft", "did": d.debtor_id}
+        elif d.tone == Tone.FORMAL:
+            lines += ["🔒 **Owner approval required.** Friendly aur firm messages kaam nahi aaye.", "",
+                      "Draft (MSMED Act-aware):", f"_{d.draft}_", "",
+                      "Type **APPROVE** to send. Or reply **PLAN** to offer instalments first."]
+            self.focus = {"kind": "formal", "did": d.debtor_id}
+        elif d.tone == Tone.ESCALATE:
+            lines += ["Main koi message nahi bhejunga. Aap decide karein: personal call ya visit?"]
+        else:
+            lines += ["Main koi message nahi bhejunga. Suggestion: ek **personal call** karein, "
+                      "paise ki baat baad mein."]
+        self._say("\n".join(lines))
+        self._t(f"strategist -> {d.debtor_id} {d.tone.value}")
+
+    # ------------------------------------------------------------ owner actions
+    def _send(self, did: str, approved: bool = False) -> None:
+        d = self.decs[did]
+        deb = self._deb(did)
+        if self.status.get(did) == "settled":
+            return self._say(f"{deb.name} ne already paisa de diya hai. Reminder nahi bhejunga ✋")
+        res = guardian.check(d.draft, d.tone, owner_approved=approved)
+        self._t(f"guardian -> {'ok' if res.ok else res.violations}")
+        if not res.ok:
+            return self._blocked(d, res.violations)
+        self._to_debtor(did, d.draft)
+        self.status[did] = "sent"
+        self.focus = None
+        self._say(f"✅ Sent to {deb.name}.")
+
+    def _blocked(self, d: Decision, violations: list[str]) -> None:
+        why = ", ".join(VIOLATION_TEXT.get(v, v) for v in violations)
+        self.focus = {"kind": "safe", "did": d.debtor_id}
+        self._say(f"🛑 Yeh message nahi bhej sakta -- {why}. Isse rishta bhi bigdega aur legal risk bhi hai.\n"
+                  "Kya main firm lekin respectful version likhun? Reply **haan**.")
+
+    def _edit(self, n: int, text: str) -> None:
+        f = self.focus
+        d = self.decs[f["did"]] if f and f["kind"] == "draft" and n == 2 else \
+            (self.items[n - 1] if 1 <= n <= len(self.items) else None)
+        if not d:
+            return self._say("Is number ka koi draft nahi hai.")
+        new = re.sub(r"^(likh do|likho|write)\s*", "", text.strip(), flags=re.I).strip(" \"'“”‘’")
+        res = guardian.check(new, d.tone)
+        self._t(f"guardian -> {'ok' if res.ok else res.violations}")
+        if not res.ok:
+            return self._blocked(d, res.violations)
+        d.draft = new
+        self.focus = {"kind": "draft", "did": d.debtor_id}
+        self._say(f"✏️ Draft update:\n_{new}_\n\nReply **1** to send · **3** to skip")
+
+    def _safe_version(self) -> None:
+        d = self.decs[self.focus["did"]]
+        deb = self._deb(d.debtor_id)
+        firm = Decision(d.debtor_id, Tone.FIRM, d.reason, d.evidence)
+        d.draft = negotiator.draft(firm, deb, self.pipe._context(deb, self.day))
+        self.focus = {"kind": "draft", "did": d.debtor_id}
+        self._say(f"Yeh raha firm lekin respectful version:\n_{d.draft}_\n\nReply **1** to send · **3** to skip")
+
+    def _formal(self, choice: str) -> None:
+        d = self.decs[self.focus["did"]]
+        deb = self._deb(d.debtor_id)
+        if choice == "approve":
+            res = guardian.check(d.draft, Tone.FORMAL, owner_approved=True)
+            self._t(f"guardian -> formal, owner_approved, {'ok' if res.ok else res.violations}")
+            if not res.ok:
+                return self._blocked(d, res.violations)
+            self._to_debtor(d.debtor_id, d.draft)
+            self.status[d.debtor_id] = "sent"
+            self.focus = None
+            return self._say(f"✅ Formal notice {deb.name} ko bhej diya. Yeh aapki approval se gaya hai.")
+        plan = Decision(d.debtor_id, Tone.PLAN, d.reason, d.evidence)
+        d.tone, d.draft = Tone.PLAN, negotiator.draft(plan, deb, self.pipe._context(deb, self.day))
+        self.focus = {"kind": "draft", "did": d.debtor_id}
+        self._say(f"Pehle instalment offer:\n_{d.draft}_\n\nReply **1** to send · **3** to skip")
+
+    def _confirm_order(self) -> None:
+        f = self.focus
+        deb = self._deb(f["did"])
+        self.invoices.append(Invoice(f"INV-{700 + len(self.invoices)}", f["did"], f["amount"], self.day,
+                                     self.day + timedelta(days=30), note="new order on credit"))
+        self._to_debtor(f["did"], f"{deb.name.split()[0]} ji, order confirm ✅ ₹{inr(f['amount'])} ka maal bhej rahe hain. "
+                                  "Dhanyavaad 🙏")
+        self.focus = None
+        self._say("✅ Order confirm. Naya invoice ledger mein add ho gaya.")
+
+    def _dispute_choice(self, choice: str) -> None:
+        did = self.focus["did"]
+        deb = self._deb(did)
+        msgs = {"a": f"{deb.name.split()[0]} ji, hum delivery challan check karke aapko bhej rahe hain 🙏",
+                "b": f"{deb.name.split()[0]} ji, 10 bags ka credit note (₹6,000) bana rahe hain. Baaki bill theek rahega 🙏"}
+        if choice == "c":
+            self.focus = None
+            return self._say("Theek hai, aap khud baat karenge. Main is invoice pe chup rahunga 🤐")
+        self._to_debtor(did, msgs[choice])
+        self.focus = None
+        self._say(f"✅ {deb.name} ko bhej diya. Invoice pause hi rahega jab tak dispute close na ho.")
+
+    # ------------------------------------------------------------ debtor side
+    def debtor_text(self, did: str, text: str) -> None:
+        text = text.strip()
+        if not text:
+            return
+        deb = self._deb(did)
+        self._to_debtor(did, text, "debtor")
+        out = self.pipe.handle_reply(did, text, self.day)
+        self._t(f"intent -> {out.intent.value}")
+        self._t(f"action -> {out.action}")
+        name = deb.name
+
+        if out.intent in (Intent.PROMISE_TO_PAY, Intent.PARTIAL_PAYMENT) and out.promise:
+            p = out.promise
+            amt = p.amount or sum(i.outstanding for i in self.invoices if i.debtor_id == did)
+            self._t(f"ledger -> {name}: open promise, due {p.due_on:%d-%b-%Y}")
+            self._say(f"🤝 {name.split()[0]} ji ne **{p.due_on:%d %b}** ka promise kiya hai (₹{inr(amt)}). "
+                      f"Main {p.due_on.day} tareekh ko check karunga. Tab tak koi reminder nahi.")
+        elif out.intent == Intent.DISPUTE:
+            inv = next((i for i in self.invoices if i.debtor_id == did and i.disputed), None)
+            note = ""
+            if self.pipe.memory:
+                rec = self.pipe.memory.recall(did, "short supply dispute bags arrived", k=2)
+                note = "".join(f"\n🧠 _{r}_" for r in rec)
+            ref = f" ({inv.id}, ₹{inr(inv.outstanding)})" if inv else ""
+            self.focus = {"kind": "dispute", "did": did}
+            self._say(f"⚠️ **Dispute -- {name}{ref}**{note}\nMaine is invoice pe reminders **band** kar diye hain.\n\n"
+                      "**A** -- Delivery challan check karke unko bhejo\n"
+                      "**B** -- 10 bags ka credit note (₹6,000) offer karo\n"
+                      "**C** -- Aap khud baat karoge")
+        elif out.intent == Intent.HARDSHIP:
+            self._say(f"🕊️ {name} ke ghar mein takleef lag rahi hai. Maine reminders **band** kar diye hain. "
+                      "Ek personal call karein -- paise ki baat baad mein.")
+        elif out.intent == Intent.PAID_CLAIM:
+            self._say(f"🔎 {name} ka kehna hai paisa bhej diya. Bank SMS check hone tak reminders **band**.")
+        elif out.intent == Intent.NEW_ORDER and out.gate:
+            self._gate_card(deb, out.gate, parse_amount(text) or 0.0, did)
+        else:
+            self._say(f"ℹ️ {name}: _{text}_\nIntent: {out.intent.value}. Plan wahi rahega.")
+
+    def _gate_card(self, deb, gate, requested: float, did: str) -> None:
+        ev = "\n".join(f"- {e}" for e in gate.evidence)
+        g = gate.verdict
+        if g == credit_gate.Verdict.ALLOW:
+            self.focus = {"kind": "order", "did": did, "amount": gate.limit}
+            body = f"✅ **Allow.** {gate.reason}\nReply **OK** to confirm the order."
+        elif g == credit_gate.Verdict.LIMIT:
+            self.focus = {"kind": "order", "did": did, "amount": gate.limit}
+            body = f"🟡 **Allow up to ₹{inr(gate.limit)}.** {gate.reason}\nReply **OK** to confirm that amount."
+        else:
+            body = f"⛔ **HOLD -- pehle purana baaki clear karein.** {gate.reason}"
+        self._t(f"credit_gate -> {g.value} limit={inr(gate.limit)}")
+        self._say(f"🚦 **Credit Gate -- {deb.name} ko ₹{inr(requested)} aur chahiye**\n{ev}\n\n{body}")
+
+    # ------------------------------------------------------------ bank SMS
+    def sms(self, raw: str) -> None:
+        raw = raw.strip()
+        before = {i.id: i.outstanding for i in self.invoices}
+        pay = self.pipe.ingest_sms(raw, self.day)
+        if not pay:
+            self._t("reconciler -> not a credit SMS, ignored")
+            return self._say("📩 Yeh SMS paise aane ka nahi lagta. Ignore kar diya.")
+        if not pay.matched_debtor:
+            self._t(f"reconciler -> unmatched '{pay.payer_text}' conf={pay.match_confidence}")
+            return self._say(f"💰 ₹{inr(pay.amount)} aaye from *{pay.payer_text}*, par match nahi hua. "
+                             "Aap batao kisne diya? (Maine kuch assume nahi kiya.)")
+        deb = self._deb(pay.matched_debtor)
+        closed = [i.id for i in self.invoices if before.get(i.id, 0) > 0 and i.outstanding == 0]
+        left = sum(i.outstanding for i in self.invoices if i.debtor_id == deb.id)
+        for pr in self.promises:
+            if pr.debtor_id == deb.id and pr.kept is None:
+                pr.kept = True
+        if left == 0:
+            self.status[deb.id] = "settled"
+        self._t(f"reconciler -> {pay.payer_text} => {deb.name} conf={pay.match_confidence}")
+        tail = ("No more reminders will go to him." if left == 0
+                else f"Baaki ₹{inr(left)}. Reminder dheere chalega.")
+        self._say(f"💰 **Paisa aaya!** ₹{inr(pay.amount)} from *{pay.payer_text}* -> matched to **{deb.name}**"
+                  f"{' (' + ', '.join(closed) + ')' if closed else ''} · confidence {pay.match_confidence:.2f}\n"
+                  f"{'✔️ Invoice closed. ' if closed else ''}Promise **kept** -- reliability score goes up.\n{tail}")
+
+    # ------------------------------------------------------------ state for the UI
+    def state(self) -> dict:
+        rows = []
+        for d in self.debtors:
+            owed = sum(i.outstanding for i in self.invoices if i.debtor_id == d.id)
+            dec = self.decs.get(d.id)
+            rows.append({"id": d.id, "name": d.name, "shop": d.shop, "city": d.city, "language": d.language,
+                         "owed": owed, "tone": dec.tone.value if dec else "-",
+                         "status": self.status.get(d.id, "")})
+        return {"owner": OWNER, "business": BUSINESS, "owner_chat": self.owner_chat,
+                "debtor_chats": self.debtor_chats, "debtors": rows, "trace": self.trace[-40:],
+                "total_owed": sum(i.outstanding for i in self.invoices),
+                "replies": [{"debtor_id": a, "text": b} for a, b, _ in m.REPLIES]}

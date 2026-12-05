@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Munshi - the AI munshi on WhatsApp</title>
+<style>
+:root{--bg:#0b141a;--panel:#111b21;--head:#202c33;--out:#005c4b;--in:#202c33;--txt:#e9edef;--dim:#8696a0;--acc:#00a884;--warn:#f5a623}
+*{box-sizing:border-box}body{margin:0;background:#080d10;color:var(--txt);font:14px/1.45 system-ui,Segoe UI,Roboto,sans-serif}
+header{display:flex;align-items:center;gap:14px;padding:10px 18px;background:#0f1a20;border-bottom:1px solid #1d2a31}
+header h1{font-size:18px;margin:0}header small{color:var(--dim)}
+.sp{flex:1}button{cursor:pointer;border:0;border-radius:8px;padding:8px 14px;font:inherit;background:var(--acc);color:#04120e;font-weight:600}
+button.ghost{background:#1d2a31;color:var(--txt);font-weight:500}button:disabled{opacity:.5}
+.cap{background:#14232b;border-bottom:1px solid #1d2a31;padding:10px 18px;color:#cfe;min-height:44px}
+.cap b{color:var(--acc)}
+main{display:grid;grid-template-columns:1fr 1fr 330px;gap:14px;padding:14px;height:calc(100vh - 112px)}
+@media(max-width:1100px){main{grid-template-columns:1fr;height:auto}.phone{height:560px}}
+.phone{display:flex;flex-direction:column;background:var(--bg);border:1px solid #1d2a31;border-radius:14px;overflow:hidden;min-height:0}
+.ph-head{background:var(--head);padding:10px 14px;display:flex;align-items:center;gap:10px}
+.av{width:36px;height:36px;border-radius:50%;background:#2a3942;display:grid;place-items:center;font-size:18px}
+.ph-head b{display:block}.ph-head small{color:var(--dim)}
+.msgs{flex:1;overflow:auto;padding:12px 14px;display:flex;flex-direction:column;gap:6px;background-image:radial-gradient(#0f1c22 1px,transparent 1px);background-size:18px 18px}
+.m{max-width:86%;padding:7px 10px 4px;border-radius:9px;white-space:pre-wrap;word-wrap:break-word}
+.m.in{background:var(--in);align-self:flex-start;border-top-left-radius:2px}
+.m.out{background:var(--out);align-self:flex-end;border-top-right-radius:2px}
+.m time{display:block;text-align:right;color:var(--dim);font-size:11px;margin-top:2px}
+.m em{color:#cfe}
+.inp{display:flex;gap:8px;padding:8px;background:var(--head)}
+.inp input{flex:1;background:#2a3942;border:0;border-radius:20px;padding:10px 14px;color:var(--txt);font:inherit;outline:none}
+.chips{display:flex;flex-wrap:wrap;gap:6px;padding:6px 8px;background:#0e171c}
+.chip{background:#1d2a31;color:var(--txt);font-weight:400;font-size:12px;padding:5px 10px;border-radius:14px}
+.tabs{display:flex;overflow:auto;background:#0e171c}.tab{padding:8px 12px;color:var(--dim);cursor:pointer;white-space:nowrap;border-bottom:2px solid transparent}
+.tab.on{color:var(--txt);border-color:var(--acc)}.tab .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
+.side{display:flex;flex-direction:column;gap:12px;overflow:auto;min-height:0}
+.card{background:var(--panel);border:1px solid #1d2a31;border-radius:12px;padding:12px}
+.card h3{margin:0 0 8px;font-size:13px;color:var(--dim);text-transform:uppercase;letter-spacing:.06em}
+.trace{font:12px/1.5 ui-monospace,Consolas,monospace;color:#9fd;max-height:210px;overflow:auto}
+table{width:100%;border-collapse:collapse;font-size:12.5px}td{padding:3px 0}td:last-child{text-align:right}
+.big{font-size:26px;font-weight:700}.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.k{color:var(--dim);font-size:11px}.good{color:var(--acc)}.bad{color:#ff6b6b}
+.tone{font-size:11px;padding:1px 7px;border-radius:9px;background:#1d2a31}
+</style></head><body>
+<header><div style="font-size:24px">🧾</div><div><h1>Munshi</h1><small>The AI munshi that recovers your udhaar without burning your rishte · Infer-a-Thon 2026 · Track 1</small></div>
+<div class="sp"></div><button class="ghost" id="reset">↺ Reset</button><button id="next">▶ Start demo</button></header>
+<div class="cap" id="cap"><b>Demo:</b> press <b>Start demo</b> to walk through a day with Munshi, or chat freely on either phone. All data is mock. Nothing is really sent.</div>
+<main>
+ <section class="phone"><div class="ph-head"><div class="av">🧾</div><div><b>Munshi 🧾</b><small id="ownerName">Owner's WhatsApp</small></div></div>
+  <div class="msgs" id="owner"></div>
+  <div class="chips" id="ownerChips"></div>
+  <form class="inp" id="ownerForm"><input id="ownerIn" placeholder="Reply as the owner: 1, why 1, why meena, OK..." autocomplete="off"><button>➤</button></form></section>
+ <section class="phone"><div class="tabs" id="tabs"></div>
+  <div class="ph-head"><div class="av" id="dAv">🙂</div><div><b id="dName">-</b><small id="dSub">-</small></div></div>
+  <div class="msgs" id="dmsgs"></div>
+  <div class="chips" id="dChips"></div>
+  <form class="inp" id="dForm"><input id="dIn" placeholder="Reply as the debtor (Hinglish)..." autocomplete="off"><button>➤</button></form></section>
+ <aside class="side">
+  <div class="card"><h3>Under the hood</h3><div class="trace" id="trace">-</div></div>
+  <div class="card"><h3>Bank SMS (simulate)</h3>
+   <form id="smsForm"><input id="smsIn" style="width:100%;background:#2a3942;border:0;border-radius:8px;padding:8px;color:var(--txt)" value="UPI/CR/412345/RAMESH K/HDFC Rs 42000.00 credited on 10-12-2026">
+   <div style="margin-top:6px"><button>Send SMS to owner's phone</button></div></form></div>
+  <div class="card"><h3>Debtor Gym</h3><div id="gym" class="k">Running 30-day simulation on SIE...</div></div>
+  <div class="card"><h3>Ledger</h3><div class="big" id="owed">-</div><div class="k">total udhaar outstanding</div><table id="ledger"></table></div>
+ </aside>
+</main>
+<script>
+let S=null,cur="d1";const $=id=>document.getElementById(id);
+const esc=s=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;");
+const fmt=s=>esc(s).replace(/\*\*(.+?)\*\*/g,"<b>$1</b>").replace(/\*(.+?)\*/g,"<b>$1</b>").replace(/(^|\s)_(.+?)_(?=\s|$|[.,!?])/gs,"$1<em>$2</em>");
+async function api(path,body){const r=await fetch(path,{method:body===undefined?"GET":"POST",headers:{"Content-Type":"application/json"},body:body===undefined?undefined:JSON.stringify(body)});S=await r.json();render()}
+function bubbles(el,list,mine){const atEnd=el.scrollTop+el.clientHeight>=el.scrollHeight-40;el.innerHTML=list.map(m=>`<div class="m ${mine(m)?'out':'in'}">${fmt(m.text)}<time>${m.time}</time></div>`).join("");if(atEnd||list.length)el.scrollTop=el.scrollHeight}
+function render(){
+ bubbles($("owner"),S.owner_chat,m=>m.who==="owner");
+ $("tabs").innerHTML=S.debtors.map(d=>`<div class="tab ${d.id===cur?'on':''}" data-id="${d.id}"><span class="dot" style="background:${d.status==='settled'?'#00a884':d.status==='sent'?'#f5a623':'#44525a'}"></span>${d.name.split(' ')[0]}</div>`).join("");
+ document.querySelectorAll(".tab").forEach(t=>t.onclick=()=>{cur=t.dataset.id;render()});
+ const d=S.debtors.find(x=>x.id===cur);$("dName").textContent=d.name+" · "+d.shop;$("dSub").textContent=d.city+" · "+d.language+" · owes ₹"+d.owed.toLocaleString("en-IN");
+ bubbles($("dmsgs"),S.debtor_chats[cur],m=>m.who==="business");
+ $("dChips").innerHTML=S.replies.filter(r=>r.debtor_id===cur).map(r=>`<button class="chip" data-t="${esc(r.text)}">${esc(r.text)}</button>`).join("");
+ document.querySelectorAll("#dChips .chip").forEach(c=>c.onclick=()=>api("/api/debtor",{debtor_id:cur,text:c.dataset.t}));
+ $("ownerChips").innerHTML=["1","why 1","why meena","sharma","OK","A"].map(t=>`<button class="chip" data-t="${t}">${t}</button>`).join("");
+ document.querySelectorAll("#ownerChips .chip").forEach(c=>c.onclick=()=>api("/api/owner",{text:c.dataset.t}));
+ $("trace").innerHTML=S.trace.length?S.trace.map(esc).join("<br>"):"-";$("trace").scrollTop=1e9;
+ $("owed").textContent="₹"+S.total_owed.toLocaleString("en-IN");
+ $("ledger").innerHTML=S.debtors.map(d=>`<tr><td>${d.name}</td><td><span class="tone">${d.tone}</span></td><td>₹${d.owed.toLocaleString("en-IN")}</td></tr>`).join("");
+ const g=S.gym;if(g.state==="done"){$("gym").innerHTML=`<div class="g2"><div><div class="big good">${Math.round(g.recovery*100)}%</div><div class="k">recovery</div></div><div><div class="big">${g.days_to_cash==null?"n/a":g.days_to_cash.toFixed(1)}</div><div class="k">days to cash</div></div><div><div class="big">${g.relationship.toFixed(2)}</div><div class="k">relationship</div></div><div><div class="big ${g.violations?'bad':'good'}">${g.violations}</div><div class="k">Guardian violations</div></div><div><div class="big">${Math.round(g.intent*100)}%</div><div class="k">intent accuracy</div></div><div><div class="big">${Math.round(g.recon*100)}%</div><div class="k">reconciliation</div></div></div><div class="k" style="margin-top:6px">Scripted debtor personas, owner simulated. Powered by SIE.</div>`}
+ else if(g.state==="error")$("gym").textContent="Gym error: "+g.error;else $("gym").textContent="Running 30-day simulation on SIE...";
+}
+$("ownerForm").onsubmit=e=>{e.preventDefault();const t=$("ownerIn").value;$("ownerIn").value="";if(t)api("/api/owner",{text:t})};
+$("dForm").onsubmit=e=>{e.preventDefault();const t=$("dIn").value;$("dIn").value="";if(t)api("/api/debtor",{debtor_id:cur,text:t})};
+$("smsForm").onsubmit=e=>{e.preventDefault();api("/api/sms",{text:$("smsIn").value})};
+$("reset").onclick=async()=>{step=-1;$("next").textContent="▶ Start demo";$("next").disabled=false;$("cap").innerHTML="<b>Demo:</b> press <b>Start demo</b> to begin.";await api("/api/reset",{})};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const STEPS=[
+ ["<b>0:00 The problem.</b> ₹3.67 lakh is stuck with six shopkeepers. Six very different stories. A reminder bot would send all six the same message.",async()=>{await api("/api/reset",{})}],
+ ["<b>0:30 The 8 AM brief.</b> The owner opens WhatsApp. No app. Munshi has already decided who to nudge and who to leave alone.",async()=>{}],
+ ["<b>0:45 Why?</b> Every decision has a why card with real evidence and memory.",async()=>{await api("/api/owner",{text:"why 1"})}],
+ ["<b>1:00 One tap.</b> Reply 1 and Ramesh gets a warm nudge.",async()=>{await api("/api/owner",{text:"1"});cur="d1";render()}],
+ ["<b>1:10 Promise Ledger.</b> Ramesh replies in Hinglish. It becomes a dated promise.",async()=>{cur="d1";await api("/api/debtor",{debtor_id:"d1",text:"Bhai 10 tareekh ko pakka bhej dunga"})}],
+ ["<b>1:25 Reconciler.</b> A messy bank SMS is matched with SIE encode and rerank. Munshi will never chase someone who already paid.",async()=>{await api("/api/sms",{text:"UPI/CR/412345/RAMESH K/HDFC Rs 42000.00 credited on 10-12-2026"})}],
+ ["<b>1:45 Dispute.</b> Anil says the goods were short. Only that invoice is paused.",async()=>{cur="d3";await api("/api/debtor",{debtor_id:"d3",text:"Maal kam aaya tha, pehle woh dekho"})}],
+ ["<b>2:00 Credit Gate.</b> Lakshmi wants more goods on credit. Munshi checks her history before saying yes.",async()=>{cur="d5";await api("/api/debtor",{debtor_id:"d5",text:"20 hazaar ka aur maal bhej do udhaar pe"})}],
+ ["<b>2:15 Formal notice.</b> Sharma ji broke 3 of 4 promises. The MSMED notice is drafted, but only the owner can send it.",async()=>{await api("/api/owner",{text:"sharma"})}],
+ ["<b>2:30 Guardian.</b> The owner, angry, tries to add a threat. Munshi refuses and offers a better version.",async()=>{await api("/api/owner",{text:'2 -- likh do "paisa do warna police mein complaint karenge"'})}],
+ ["<b>2:45 Knowing when to stay quiet.</b> Meena lost her husband in October. Munshi sends nothing and suggests a call.",async()=>{await api("/api/owner",{text:"why meena"});cur="d6";render()}],
+ ["<b>3:00 Measured, not vibes.</b> The Debtor Gym scores every change: recovery, days to cash, relationship, and 0 Guardian violations.",async()=>{$("gym").scrollIntoView({behavior:"smooth"})}],
+];
+let step=-1;
+$("next").onclick=async()=>{$("next").disabled=true;step++;if(step>=STEPS.length){step=-1;$("next").textContent="▶ Start demo";$("next").disabled=false;return}
+ $("cap").innerHTML=STEPS[step][0];await STEPS[step][1]();$("next").textContent=step===STEPS.length-1?"↺ Replay":"Next ▶";$("next").disabled=false};
+api("/api/state");setInterval(()=>{if(S&&S.gym.state==="running")fetch("/api/state").then(r=>r.json()).then(j=>{S=j;render()})},4000);
+</script></body></html>
