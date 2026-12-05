@@ -18,6 +18,7 @@ class Settings:
     embed_model: str = os.getenv("MUNSHI_EMBED_MODEL", "BAAI/bge-m3")
     rerank_model: str = os.getenv("MUNSHI_RERANK_MODEL", "BAAI/bge-reranker-v2-m3")
     extract_model: str = os.getenv("MUNSHI_EXTRACT_MODEL", "urchade/gliner_multi-v2.1")
+    ocr_model: str = os.getenv("MUNSHI_OCR_MODEL", "zai-org/GLM-OCR")
 
     # Planner / negotiator LLM (any OpenAI-compatible endpoint, or SIE generate)
     llm_base_url: str | None = os.getenv("LLM_BASE_URL") or None

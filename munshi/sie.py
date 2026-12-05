@@ -96,6 +96,17 @@ def extract_structured(text: str, schema: dict, model: str | None = None) -> dic
     return {}
 
 
+def ocr(image_bytes: bytes, fmt: str = "png") -> str:
+    """Photo / scan -> markdown text via an SIE OCR model. Empty string when offline."""
+    client = _sie()
+    if not client:
+        return ""
+    from sie_sdk.types import Item
+    res = client.extract(settings.ocr_model, Item(images=[{"data": image_bytes, "format": fmt}]))
+    ents = res.get("entities") or []
+    return ents[0]["text"] if ents else ""
+
+
 # ---------------------------------------------------------------- offline fallbacks
 def _bag_of_chars(text: str, dim: int = 256) -> list[float]:
     v = [0.0] * dim
