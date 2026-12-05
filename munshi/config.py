@@ -16,7 +16,7 @@ class Settings:
 
     # Model ids served by SIE - all swappable
     embed_model: str = os.getenv("MUNSHI_EMBED_MODEL", "BAAI/bge-m3")
-    rerank_model: str = os.getenv("MUNSHI_RERANK_MODEL", "BAAI/bge-reranker-v2-m3")
+    rerank_model: str = os.getenv("MUNSHI_RERANK_MODEL", "Qwen/Qwen3-Reranker-0.6B")
     extract_model: str = os.getenv("MUNSHI_EXTRACT_MODEL", "urchade/gliner_multi-v2.1")
     ocr_model: str = os.getenv("MUNSHI_OCR_MODEL", "zai-org/GLM-OCR")
 

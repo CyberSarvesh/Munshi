@@ -55,9 +55,10 @@ def rerank(query: str, docs: list[str], top_k: int = 5) -> list[tuple[int, float
     if client:
         res = client.score(settings.rerank_model, query=_item(query),
                            items=[_item(d) for d in docs])
-        # item_id is the position of the item in the request
-        out = [(int(s["item_id"]), float(s["score"])) for s in res["scores"]]
-        return out[:top_k]
+        # item_id looks like "item-3": the position of the item in the request
+        out = [(int(re.search(r"(\d+)$", str(s["item_id"])).group(1)), float(s["score"]))
+               for s in res["scores"]]
+        return sorted(out, key=lambda x: -x[1])[:top_k]
     scored = [(i, _overlap(query, d)) for i, d in enumerate(docs)]
     return sorted(scored, key=lambda x: -x[1])[:top_k]
 
