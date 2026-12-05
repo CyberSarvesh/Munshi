@@ -52,7 +52,7 @@ PROMISES = [
     Promise("d2", 85000, _d(15), _d(20), "mahine ke end tak", False),
     Promise("d2", 40000, _d(200), _d(205), "Friday tak", True),
     Promise("d5", 20000, _d(10), _d(15), "kuch paisa bhej dungi", True),
-    Promise("d5", 15000, _d(2), _d(8), "agle hafte aur dungi", None),
+    Promise("d5", 15000, _d(-2), _d(8), "agle hafte aur dungi", None),
 ]
 
 # Free-text notes per debtor are in Debtor.notes; extra memory items:
