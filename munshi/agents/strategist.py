@@ -1,0 +1,79 @@
+"""Strategist: picks a tone per debtor and writes the "why" card.
+
+Rule-based and explainable. Every decision cites evidence: invoice age,
+Promise Reliability Score, open dispute, and recalled relationship memory.
+"""
+from __future__ import annotations
+
+from datetime import date
+
+from ..memory import RelationshipMemory
+from ..promises import reliability_score
+from ..schemas import Debtor, Decision, Invoice, Promise, Tone
+
+HARDSHIP_WORDS = ("lost", "father", "husband", "death", "illness", "hospital",
+                  "gently", "struggling", "tabiyat")
+FORMAL_MIN_DAYS = 45          # MSMED Act: 45 days after acceptance
+FORMAL_MIN_AMOUNT = 25_000
+
+
+def decide(debtor: Debtor, invoices: list[Invoice], promises: list[Promise],
+           today: date, memory: RelationshipMemory | None = None,
+           msmed_eligible: bool = True) -> Decision:
+    open_inv = [i for i in invoices if i.debtor_id == debtor.id and i.outstanding > 0]
+    mine = [p for p in promises if p.debtor_id == debtor.id]
+    prs = reliability_score(mine)
+    ev: list[str] = []
+
+    if not open_inv:
+        return Decision(debtor.id, Tone.PAUSE, "Nothing outstanding.", needs_owner_approval=False)
+
+    total = sum(i.outstanding for i in open_inv)
+    days_over = max((today - i.due_on).days for i in open_inv)
+    ev.append(f"Outstanding Rs {total:,.0f}, oldest {days_over} days past due")
+    ev.append(f"Promise reliability {prs:.2f} ({len(mine)} promises on record)")
+
+    recalled = memory.recall(debtor.id, "payment difficulty or dispute", k=3) if memory else []
+    notes = list(debtor.notes) + recalled
+    ev.extend(f"Memory: {n}" for n in notes[:3])
+    text = " ".join(notes).lower()
+
+    # 1. Dispute: pause only the disputed amount; others could still be chased.
+    disputed = [i for i in open_inv if i.disputed]
+    if disputed:
+        amt = sum(i.outstanding for i in disputed)
+        ev.append(f"Disputed: {', '.join(i.id for i in disputed)} (Rs {amt:,.0f})")
+        return Decision(debtor.id, Tone.PAUSE,
+                        f"{debtor.name} disputes {', '.join(i.id for i in disputed)}. "
+                        "Pause that amount and resolve the claim first.", ev)
+
+    # 2. Hardship: never pressure.
+    if any(w in text for w in HARDSHIP_WORDS):
+        return Decision(debtor.id, Tone.PAUSE,
+                        f"Signs of hardship for {debtor.name}. Go gently; owner to call personally.", ev)
+
+    # 3. Ghosting and big exposure: owner decides.
+    if "up calls" in text or "not responding" in text:
+        return Decision(debtor.id, Tone.ESCALATE,
+                        f"{debtor.name} is not responding on Rs {total:,.0f}. Owner should decide.", ev)
+
+    # 4. Repeat promise-breaker, long overdue: formal rung (owner must send).
+    if msmed_eligible and prs < 0.4 and days_over >= FORMAL_MIN_DAYS and total >= FORMAL_MIN_AMOUNT:
+        return Decision(debtor.id, Tone.FORMAL,
+                        f"Broke most promises (score {prs:.2f}) and {days_over} days overdue. "
+                        "MSMED Act notice is possible; only the owner can send it.", ev)
+
+    # 5. Pays in parts: offer a plan.
+    if "in parts" in text or "instal" in text:
+        return Decision(debtor.id, Tone.PLAN,
+                        f"{debtor.name} pays in parts. Offer a clear instalment plan.", ev)
+
+    # 6. Reliable, long relationship: stay warm.
+    if prs >= 0.6 or debtor.relationship_years >= 10 and prs >= 0.5:
+        return Decision(debtor.id, Tone.WARM,
+                        f"Good history ({debtor.relationship_years} years, score {prs:.2f}). "
+                        "A soft nudge is enough.", ev)
+
+    # 7. Default: firm with a date.
+    return Decision(debtor.id, Tone.FIRM,
+                    f"Score {prs:.2f}, {days_over} days overdue. Ask for a specific date.", ev)
