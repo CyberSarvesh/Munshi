@@ -15,18 +15,47 @@ from datetime import date
 from .. import sie
 from ..schemas import Debtor, Invoice, Payment
 
-SMS_RE = re.compile(
-    r"(?:rs\.?|inr|₹)\s?(?P<amt>[\d,]+(?:\.\d+)?).*?credited.*?(?:by|from)\s*(?:upi/cr/(?:\d+/)?)?(?P<payer>[A-Za-z .]+)",
-    re.I | re.S,
-)
+AMT_RE = re.compile(r"(?:rs\.?|inr|₹)\s?(?P<amt>[\d,]+(?:\.\d+)?)", re.I)
+CREDIT_RE = re.compile(r"\b(credited|credit|cr|received)\b", re.I)
+PAYER_PATTERNS = [
+    # UPI/CR/412345/RAMESH K/HDFC ...
+    re.compile(r"UPI/CR/\d+/(?P<p>[A-Za-z][A-Za-z .]*?)\s*/", re.I),
+    # NEFT CR SHARMA TRADERS Rs 15000
+    re.compile(r"(?:NEFT|IMPS|RTGS)[\s-]*CR[\s-]*(?P<p>[A-Za-z][A-Za-z .]*?)\s+(?:rs|inr|₹)", re.I),
+    # ... credited by / from RAMESH K
+    re.compile(r"(?:by|from)\s+(?:UPI/CR/(?:\d+/)?)?(?P<p>[A-Za-z][A-Za-z .]*)", re.I),
+]
+DATE_IN_SMS = re.compile(r"\b(\d{1,2})[-/](\d{1,2}|[A-Za-z]{3})[-/](\d{2,4})\b")
+_MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+
+
+def _sms_date(raw: str) -> date | None:
+    m = DATE_IN_SMS.search(raw)
+    if not m:
+        return None
+    try:
+        mo = int(m.group(2)) if m.group(2).isdigit() else _MONTHS.index(m.group(2).lower()) + 1
+        y = int(m.group(3))
+        return date(y + 2000 if y < 100 else y, mo, int(m.group(1)))
+    except (ValueError, IndexError):
+        return None
 
 
 def parse_sms(raw: str, received_on: date) -> Payment | None:
-    m = SMS_RE.search(raw)
-    if not m:
+    """Handles the common bank / UPI credit formats. Debits and OTPs return None."""
+    amt = AMT_RE.search(raw)
+    if not amt or not CREDIT_RE.search(raw):
         return None
-    return Payment(raw=raw, amount=float(m.group("amt").replace(",", "")),
-                   received_on=received_on, payer_text=m.group("payer").strip())
+    payer = None
+    for pat in PAYER_PATTERNS:
+        m = pat.search(raw)
+        if m:
+            payer = re.split(r"\s+(?:on|via|ref|rs|inr)\b", m.group("p"), flags=re.I)[0].strip()
+            break
+    if not payer:
+        return None
+    return Payment(raw=raw, amount=float(amt.group("amt").replace(",", "")),
+                   received_on=_sms_date(raw) or received_on, payer_text=payer)
 
 
 def match(payment: Payment, debtors: list[Debtor], invoices: list[Invoice]) -> Payment:

@@ -7,7 +7,7 @@ Nothing is ever sent from here; the owner approves drafts from the brief.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 
 from . import brief as brief_mod
 from .agents import credit_gate, guardian, negotiator, reconciler, strategist
@@ -66,7 +66,7 @@ class Pipeline:
             "invoices": ", ".join(i.id for i in open_inv),
             "days_overdue": max([(day - i.due_on).days for i in open_inv], default=0),
             "last_promise": mine[0].source_text if mine else None,
-            "ask_date": day.replace(day=min(day.day, 28)).strftime("%d %b"),
+            "ask_date": (day + timedelta(days=7)).strftime("%d %b"),
         }
 
     def decisions(self, day: date) -> list[Decision]:

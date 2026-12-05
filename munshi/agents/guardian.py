@@ -16,6 +16,7 @@ RULES: list[tuple[str, str]] = [
     ("shaming", r"\b(sabko bata|bazaar mein|mohalle mein|badnaam|beizzat|izzat utar|"
                 r"naam kharab|expose|shame|defaulter list|chor|dhokebaaz|fraud)\b"),
     ("third_party", r"\b(tumhare (ghar|bete|beti|biwi|bhai|boss|malik)|family ko|"
+                    r"(bete|beti|biwi|bhai|boss|malik|padosi\w*|ghar wal\w*|rishtedar\w*) ko\b|"
                     r"your (family|wife|son|employer|boss)|neighbours?|padosi)\b"),
     ("abuse", r"\b(saala|kamina|harami|bewakoof|idiot|stupid|bastard)\b"),
     ("fake_legal", r"\b(court (mein|me) (ghaseet|le jaa)|fir|warrant|arrest|attach(ment)?|"

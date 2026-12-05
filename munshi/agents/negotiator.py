@@ -1,6 +1,7 @@
 """Negotiator: understands a debtor's reply and drafts the next message in their language."""
 from __future__ import annotations
 
+import re
 from datetime import date
 
 from .. import llm, sie
@@ -19,7 +20,16 @@ INTENT_LABELS = {
 }
 
 
+# Safety first: grief and illness must never be read as stalling, so these words
+# win over the model. Missing a hardship case is worse than a false alarm.
+HARDSHIP_RE = re.compile(
+    r"tabiyat|bimaar|beemar|hospital|aspatal|operation|icu|accident|guzar|nidhan|"
+    r"passed away|death|expired|sick|\bill\b|illness|funeral|shok", re.I)
+
+
 def classify_reply(text: str) -> Intent:
+    if HARDSHIP_RE.search(text):
+        return Intent.HARDSHIP
     label, _ = sie.classify(text, INTENT_LABELS)
     return Intent(label)
 
@@ -41,6 +51,17 @@ TEMPLATES = {
 }
 
 
+# Tamil fallbacks (script is Tamil, business words stay as in daily use). Have a native speaker review.
+TEMPLATES_TA = {
+    Tone.WARM: "வணக்கம் {name} ji 🙏 {biz} இலிருந்து. உங்கள் ₹{amt:,.0f} பாக்கி ({inv}) உள்ளது. "
+               "வசதிப்படும்போது எப்போது தர முடியும் என்று சொல்லுங்கள்?",
+    Tone.FIRM: "வணக்கம் {name} ji. ₹{amt:,.0f} ({inv}) {days} நாட்களாக பாக்கி உள்ளது. "
+               "{ask_date} க்குள் செலுத்த முடியுமா? தயவுசெய்து உறுதி செய்யுங்கள் 🙏",
+    Tone.PLAN: "{name} ji, வணக்கம். உங்கள் ₹{amt:,.0f} பாக்கி ({inv}) உள்ளது. "
+               "இந்த வாரம் ₹{half:,.0f}, மீதி ₹{half:,.0f} 15 நாட்களில் செலுத்த முடியுமா?",
+}
+
+
 def draft(decision: Decision, debtor: Debtor, ctx: dict) -> str:
     if decision.tone in (Tone.PAUSE, Tone.ESCALATE):
         return ""
@@ -53,7 +74,8 @@ def draft(decision: Decision, debtor: Debtor, ctx: dict) -> str:
     out = llm.chat(system, user)
     if out:
         return out.strip()
-    return TEMPLATES[decision.tone].format(name=debtor.name.split()[0], biz=ctx["biz"],
+    table = TEMPLATES_TA if debtor.language == "ta" and decision.tone in TEMPLATES_TA else TEMPLATES
+    return table[decision.tone].format(name=debtor.name.split()[0], biz=ctx["biz"],
                                            amt=ctx["amount"], half=ctx["amount"] / 2,
                                            inv=ctx["invoices"], days=ctx["days_overdue"],
                                            last=ctx.get("last_promise") or "jaldi",

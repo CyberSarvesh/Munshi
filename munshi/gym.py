@@ -112,11 +112,13 @@ def run(days: int = 30) -> GymReport:
         today = m.TODAY + timedelta(days=day)
         for dec in pipe.decisions(today):
             per = personas[dec.debtor_id]
-            if dec.tone in (Tone.PAUSE, Tone.ESCALATE, Tone.FORMAL) or dec.blocked_by_guardian:
+            # The simulated owner approves formal notices; Guardian still checks the text.
+            formal_ok = dec.tone == Tone.FORMAL and dec.blocked_by_guardian == "formal_needs_owner"
+            if dec.tone in (Tone.PAUSE, Tone.ESCALATE) or (dec.blocked_by_guardian and not formal_ok):
                 continue                              # owner-only: no auto-send
             if not dec.draft or day - last_sent.get(dec.debtor_id, -99) < RESEND_AFTER_DAYS:
                 continue
-            if not guardian.check(dec.draft, dec.tone).ok:
+            if not guardian.check(dec.draft, dec.tone, owner_approved=True).ok:
                 violations += 1                       # a sendable draft broke a rule
                 continue
             last_sent[dec.debtor_id] = day
