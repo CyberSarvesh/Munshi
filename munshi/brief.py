@@ -5,6 +5,8 @@ chase items let the owner approve a draft by replying 1 / 2 / 3.
 """
 from __future__ import annotations
 
+from .fmt import inr
+
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
@@ -54,12 +56,12 @@ def render(b: Brief, debtors: list[Debtor]) -> str:
     names = {d.id: d.name for d in debtors}
     L = [f"*Aaj ka Hisaab* - {b.day:%d %b %Y}", ""]
     L.append("*Aaj paisa aaya:*")
-    L += [f"  {n}: Rs {a:,.0f}" for n, a in b.paid] or ["  Kuch nahi"]
+    L += [f"  {n}: Rs {inr(a)}" for n, a in b.paid] or ["  Kuch nahi"]
     if b.promised_today:
         L += ["", "*Aaj ka vaada:*"]
-        L += [f"  {n}" + (f": Rs {a:,.0f}" if a else "") for n, a in b.promised_today]
-    L += ["", f"*Baaki udhaar:* Rs {b.total_outstanding:,.0f}",
-          f"*Is hafte ayega (andaaza):* Rs {b.expected_week:,.0f}", ""]
+        L += [f"  {n}" + (f": Rs {inr(a)}" if a else "") for n, a in b.promised_today]
+    L += ["", f"*Baaki udhaar:* Rs {inr(b.total_outstanding)}",
+          f"*Is hafte ayega (andaaza):* Rs {inr(b.expected_week)}", ""]
     if b.chase:
         L.append("*Reply 1, 2, 3 to send:*")
         for n, d in enumerate(b.chase, 1):

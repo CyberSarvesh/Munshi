@@ -5,6 +5,8 @@ Promise Reliability Score, open dispute, and recalled relationship memory.
 """
 from __future__ import annotations
 
+from ..fmt import inr
+
 from datetime import date
 
 from ..memory import RelationshipMemory
@@ -30,32 +32,33 @@ def decide(debtor: Debtor, invoices: list[Invoice], promises: list[Promise],
 
     total = sum(i.outstanding for i in open_inv)
     days_over = max((today - i.due_on).days for i in open_inv)
-    ev.append(f"Outstanding Rs {total:,.0f}, oldest {days_over} days past due")
+    ev.append(f"Outstanding Rs {inr(total)}, oldest {days_over} days past due")
     ev.append(f"Promise reliability {prs:.2f} ({len(mine)} promises on record)")
 
     recalled = memory.recall(debtor.id, "payment difficulty or dispute", k=3) if memory else []
-    notes = list(debtor.notes) + recalled
-    ev.extend(f"Memory: {n}" for n in notes[:3])
+    notes = list(dict.fromkeys(list(debtor.notes) + recalled))   # unique, in order
+    ev.extend(f"Memory: {n}" for n in notes[:4])
     text = " ".join(notes).lower()
 
     # 1. Dispute: pause only the disputed amount; others could still be chased.
     disputed = [i for i in open_inv if i.disputed]
     if disputed:
         amt = sum(i.outstanding for i in disputed)
-        ev.append(f"Disputed: {', '.join(i.id for i in disputed)} (Rs {amt:,.0f})")
+        ev.append(f"Disputed: {', '.join(i.id for i in disputed)} (Rs {inr(amt)})")
         return Decision(debtor.id, Tone.PAUSE,
                         f"{debtor.name} disputes {', '.join(i.id for i in disputed)}. "
                         "Pause that amount and resolve the claim first.", ev)
 
-    # 2. Hardship: never pressure.
+    # 2. Ghosting: the owner decides. Checked before hardship because a silent debtor
+    #    with a hardship hint still needs a person, not a message. Nothing is sent either way.
+    if "up calls" in text or "not responding" in text:
+        return Decision(debtor.id, Tone.ESCALATE,
+                        f"{debtor.name} is not responding on Rs {inr(total)}. Owner should decide.", ev)
+
+    # 3. Hardship: never pressure.
     if any(w in text for w in HARDSHIP_WORDS):
         return Decision(debtor.id, Tone.PAUSE,
                         f"Signs of hardship for {debtor.name}. Go gently; owner to call personally.", ev)
-
-    # 3. Ghosting and big exposure: owner decides.
-    if "up calls" in text or "not responding" in text:
-        return Decision(debtor.id, Tone.ESCALATE,
-                        f"{debtor.name} is not responding on Rs {total:,.0f}. Owner should decide.", ev)
 
     # 4. Repeat promise-breaker, long overdue: formal rung (owner must send).
     if msmed_eligible and prs < 0.4 and days_over >= FORMAL_MIN_DAYS and total >= FORMAL_MIN_AMOUNT:

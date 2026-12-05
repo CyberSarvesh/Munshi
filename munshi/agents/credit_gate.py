@@ -1,6 +1,8 @@
 """Credit Gate: when a debtor asks for more goods on credit, say allow / limit / hold."""
 from __future__ import annotations
 
+from ..fmt import inr
+
 from dataclasses import dataclass, field
 from datetime import date
 from enum import Enum
@@ -34,7 +36,7 @@ def evaluate(debtor: Debtor, invoices: list[Invoice], promises: list[Promise],
     outstanding = sum(i.outstanding for i in open_inv)
     days_over = max([(today - i.due_on).days for i in open_inv], default=0)
     prs = reliability_score([p for p in promises if p.debtor_id == debtor.id])
-    ev = [f"Outstanding Rs {outstanding:,.0f}", f"Oldest overdue {max(days_over, 0)} days",
+    ev = [f"Outstanding Rs {inr(outstanding)}", f"Oldest overdue {max(days_over, 0)} days",
           f"Promise reliability {prs:.2f}"]
     text = " ".join(debtor.notes).lower()
 
@@ -49,10 +51,10 @@ def evaluate(debtor: Debtor, invoices: list[Invoice], promises: list[Promise],
 
     cap = base_limit * (0.5 + prs)
     headroom = round(cap - outstanding, 2)
-    ev.append(f"Credit cap Rs {cap:,.0f}")
+    ev.append(f"Credit cap Rs {inr(cap)}")
     if headroom <= 0:
         return GateResult(Verdict.HOLD, 0, "Already at the credit cap.", ev)
     if headroom >= requested:
         return GateResult(Verdict.ALLOW, requested, "Within the credit cap.", ev)
     return GateResult(Verdict.LIMIT, headroom,
-                      f"Only Rs {headroom:,.0f} fits under the cap.", ev)
+                      f"Only Rs {inr(headroom)} fits under the cap.", ev)
