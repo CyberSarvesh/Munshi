@@ -110,9 +110,17 @@ munshi/
 │   ├── promises.py       # Hinglish promise parsing + reliability score
 │   ├── memory.py         # relationship memory (encode → rerank)
 │   ├── llm.py            # planner / negotiator LLM (OpenAI-compatible)
+│   ├── mock_data.py      # Hinglish debtors, invoices, promises, SMS
+│   ├── brief.py          # "Aaj ka Hisaab" owner brief
+│   ├── pipeline.py       # wires every agent together
+│   ├── gym.py            # Debtor Gym: personas + metrics (python -m munshi.gym)
 │   └── agents/
 │       ├── reconciler.py # bank SMS → debtor → invoice
-│       └── negotiator.py # reply intent + multilingual drafts
+│       ├── negotiator.py # reply intent + multilingual drafts
+│       ├── strategist.py # tone per debtor + "why" card
+│       ├── guardian.py   # blocks threats, shaming, unapproved notices
+│       └── credit_gate.py # allow / allow up to ₹X / hold
+├── tests/
 ├── docs/ARCHITECTURE.md
 ├── requirements.txt
 └── .env.example
@@ -140,10 +148,11 @@ Without SIE configured, Munshi falls back to lightweight local heuristics so you
 - [x] Promise Ledger (Hinglish date parsing + reliability score)
 - [x] Reconciler and Negotiator starters
 - [ ] Reader (OCR pipeline for khata + invoices)
-- [ ] Strategist + Guardian + Credit Gate
-- [ ] Hinglish mock dataset (debtors, invoices, chats, bank SMS)
-- [ ] WhatsApp-style demo UI + "Aaj ka Hisaab" brief
-- [ ] Debtor Gym + metrics
+- [x] Strategist + Guardian + Credit Gate
+- [x] Hinglish mock dataset (debtors, invoices, chats, bank SMS)
+- [x] "Aaj ka Hisaab" brief and end-to-end pipeline
+- [ ] WhatsApp-style demo UI
+- [x] Debtor Gym + metrics (scripted personas; LLM-played personas still to do)
 
 ## Responsible use
 
