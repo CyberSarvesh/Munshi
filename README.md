@@ -60,7 +60,8 @@ SIE runs every small-model task; a frontier LLM only does planning and negotiati
 | **Encode** | Relationship memory; candidate matching of bank-SMS payer names to debtors |
 | **Score** (rerank) | Reranking memories before each decision; reranking reconciliation candidates |
 | **Score** as zero-shot classifier | Reply intent detection — new intents need no retraining |
-| Content safety | Guardian checks on every outgoing draft |
+| **Extract** (OCR, GLM-OCR) | Khata photos and invoices become text for the Reader |
+| Guardian (rule-based today) | Checks every outgoing draft. An SIE safety model is planned on top |
 
 ## Architecture
 
@@ -139,6 +140,13 @@ cp .env.example .env        # add your SIE + LLM keys
 docker run -p 8080:8080 ghcr.io/superlinked/sie-server:latest-cpu-default
 ```
 
+Run the demo (chat UI, bank-SMS simulator and Debtor Gym scoreboard):
+
+```bash
+python -m munshi.demo        # then open http://127.0.0.1:8000
+python -m pytest tests -q    # unit tests always run offline
+```
+
 Without SIE configured, Munshi falls back to lightweight local heuristics so you can explore the code — but the real thing runs on SIE.
 
 ## Status & roadmap
@@ -147,11 +155,12 @@ Without SIE configured, Munshi falls back to lightweight local heuristics so you
 - [x] Core data model and SIE integration layer
 - [x] Promise Ledger (Hinglish date parsing + reliability score)
 - [x] Reconciler and Negotiator starters
-- [ ] Reader (OCR pipeline for khata + invoices)
+- [x] Reader (OCR + parsers for khata, GST invoices, WhatsApp exports; tested on a printed sample, not yet on handwriting)
 - [x] Strategist + Guardian + Credit Gate
 - [x] Hinglish mock dataset (debtors, invoices, chats, bank SMS)
 - [x] "Aaj ka Hisaab" brief and end-to-end pipeline
-- [ ] WhatsApp-style demo UI
+- [x] WhatsApp-style demo UI (`python -m munshi.demo`, then open http://127.0.0.1:8000). Mock data; nothing is really sent
+- [ ] Real WhatsApp link (Twilio sandbox) and an LLM key for non-template drafts
 - [x] Debtor Gym + metrics (scripted personas; LLM-played personas still to do)
 
 ## Responsible use
