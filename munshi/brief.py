@@ -41,7 +41,9 @@ def build(day: date, debtors: list[Debtor], invoices: list[Invoice], promises: l
             b.expected_week += p.amount * prs
 
     for d in decisions:
-        if d.tone in (Tone.WARM, Tone.FIRM, Tone.PLAN):
+        if d.blocked_by_guardian:
+            b.owner_only.append(d)
+        elif d.tone in (Tone.WARM, Tone.FIRM, Tone.PLAN):
             b.chase.append(d)
         elif d.tone in (Tone.PAUSE, Tone.ESCALATE, Tone.FORMAL):
             b.owner_only.append(d)
