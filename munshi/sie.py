@@ -40,6 +40,11 @@ def _fail(e: Exception) -> None:
     _client, _down = None, True
 
 
+def is_live() -> bool:
+    """True when calls will really go to SIE (configured, reachable). False means the local stand-ins run."""
+    return _sie() is not None
+
+
 def mode() -> str:
     """'live' when SIE answers, 'offline' when not configured, 'fallback' when configured but unreachable."""
     if settings.offline:
