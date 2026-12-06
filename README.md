@@ -99,7 +99,7 @@ We report:
 
 - **Recovery rate** and **days-to-cash**
 - **Relationship score**: simulated; each persona's sentiment drops with pressure, and drops more when chased during a dispute or a hardship
-- **Intent-classification accuracy** on the personas' Hinglish replies (a small set; a larger labelled set is on the roadmap)
+- **Intent-classification accuracy** on the personas' Hinglish replies (a small set; the larger labelled set is below)
 - **Reconciliation accuracy** on four messy bank-SMS formats
 - **Guardian violations** — target: **0**
 - **Messages sent**, and how many went to someone in a dispute or a hardship
@@ -117,6 +117,25 @@ reminder to everyone who owes money every few days. Same personas, same 30 days 
 
 The money comes back either way; the difference is what it costs the relationship. (Scripted personas,
 deterministic. The 43% is capped by the dispute, the ghost and the hardship case, which nobody should chase.)
+
+### Reading replies: a labelled test set
+
+The Gym's replies are scripted, so it cannot say how well Munshi reads real messages. `data/replies_labelled.csv`
+holds **112 replies, 16 per intent**, in Hinglish, Hindi, Marathi, Tamil and English, with typos, sarcasm
+("jab suraj pashchim se nikle"), a bare "bhej diya" with no proof, grief said indirectly, and orders mixed with
+promises. Run `python -m munshi.eval_intents` (add `--errors` to list every miss).
+
+| | SIE (zero-shot rerank) | Offline fallback |
+|---|---|---|
+| Accuracy | **76.8%** | 46.4% |
+| Hindi / Marathi / Tamil | 73% / 79% / 79% | 7% / 21% / 21% |
+| Hardship recall | 69% | 38% |
+
+SIE reads Hindi, Marathi and Tamil that the offline stand-in cannot read at all. It is not good enough yet on
+hardship: 3 of 16 grief or illness messages were read as an excuse. The safety rule (grief and illness words win
+over the model) catches the clear ones, and Munshi sends nothing to anyone it is unsure about, but a model-only
+read of a quietly worded hardship message can still be wrong. Measured on 5 Dec; the set was written by us, not
+collected from real customers.
 
 ## Munshi between mornings
 

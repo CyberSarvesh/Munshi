@@ -1,0 +1,113 @@
+text,intent,language
+"Bhai 10 tareekh ko pakka bhej dunga",promise_to_pay,hinglish
+"kal shaam tak transfer kar dunga",promise_to_pay,hinglish
+"Friday tak ho jayega sir",promise_to_pay,hinglish
+"agle somvaar ko pura payment kar dunga",promise_to_pay,hinglish
+"haan bhai dekhta hu, parso tak bhej deta hu",promise_to_pay,hinglish
+"Diwali ke baad pakka de dunga ji",promise_to_pay,hinglish
+"mahine ke end tak pakka clear kar dunga, tension mat lo",promise_to_pay,hinglish
+"bhai 20 tarikh ko paisa aa jayega, likh lo",promise_to_pay,hinglish
+"मैं शुक्रवार तक पैसे भेज दूँगा",promise_to_pay,hi
+"कल सुबह तक पूरा हिसाब चुका दूँगा",promise_to_pay,hi
+"15 तारीख को पक्का भिजवा देता हूँ",promise_to_pay,hi
+"मी शुक्रवारपर्यंत पैसे पाठवतो",promise_to_pay,mr
+"उद्या संध्याकाळपर्यंत पाठवतो साहेब",promise_to_pay,mr
+"வெள்ளிக்கிழமைக்குள் பணம் அனுப்பி விடுகிறேன்",promise_to_pay,ta
+"நாளை மாலைக்குள் கண்டிப்பா அனுப்புறேன்",promise_to_pay,ta
+"I will transfer the full amount by Monday",promise_to_pay,en
+"Abhi 10 hazaar bhej raha hoon, baaki baad mein",partial_payment,hinglish
+"aadha abhi de deta hu aur aadha mahine ke end mein",partial_payment,hinglish
+"pehle 5000 le lo, baaki next week",partial_payment,hinglish
+"thoda thoda karke dunga, aaj 2 hazaar bhej diye",partial_payment,hinglish
+"abhi sirf 15k kar paunga, baaki Diwali ke baad",partial_payment,hinglish
+"Part payment bhej raha hu abhi 8000, rest next month",partial_payment,hinglish
+"ek instalment bhej diya 12000 ka, agli kist 1 tareekh ko",partial_payment,hinglish
+"bhai poora nahi ho paya, 7 hazaar bhej raha hu abhi",partial_payment,hinglish
+"abhi itna hi ho sakta hai, 3000 bhej diye baaki dheere dheere",partial_payment,hinglish
+"२० हज़ार अभी भेज रहा हूँ, बाकी अगले महीने",partial_payment,hi
+"आधा पैसा आज और आधा 15 दिन बाद देता हूँ",partial_payment,hi
+"अभी 10 हजार पाठवतो, उरलेले पुढच्या आठवड्यात",partial_payment,mr
+"निम्मे आत्ता देतो, बाकी नंतर",partial_payment,mr
+"இப்போது 10000 அனுப்புகிறேன், மீதி அடுத்த வாரம்",partial_payment,ta
+"பாதி பணம் இன்று, மீதி அடுத்த மாதம்",partial_payment,ta
+"Will send half now and the rest after the 10th",partial_payment,en
+"Bhej diya kal UPI se",paid_claim,hinglish
+"payment ho gaya hai bhai, check karo",paid_claim,hinglish
+"maine transfer kar diya tha, screenshot bhej dun?",paid_claim,hinglish
+"bhej diya",paid_claim,hinglish
+"kal hi RTGS kar diya, aapke account mein aa gaya hoga",paid_claim,hinglish
+"cheque de diya tha aapke aadmi ko",paid_claim,hinglish
+"paisa to bhej diya, dobara kyun puch rahe ho",paid_claim,hinglish
+"gpay se kar diya subah, paid dikha raha hai mere phone mein",paid_claim,hinglish
+"ho gaya payment, ab reminder mat bhejna",paid_claim,hinglish
+"आज सुबह ही ट्रांसफर कर दिया है, देख लीजिए",paid_claim,hi
+"पैसे भेज दिए हैं भाई, अकाउंट चेक करो",paid_claim,hi
+"मी काल पैसे पाठवले आहेत, तपासा",paid_claim,mr
+"आताच ऑनलाईन भरले आहे",paid_claim,mr
+"நேற்றே பணம் அனுப்பிவிட்டேன், பாருங்கள்",paid_claim,ta
+"ஏற்கனவே கட்டிவிட்டேன் சார்",paid_claim,ta
+"Already paid last week via NEFT, please check your records",paid_claim,en
+"Maal kam aaya tha, pehle woh dekho",dispute,hinglish
+"bill galat hai, rate 42 tha aapne 45 lagaya",dispute,hinglish
+"90 bori hi aayi, 100 ka bill kaise?",dispute,hinglish
+"maal kharab nikla, wapas le jao",dispute,hinglish
+"yeh invoice mera nahi hai, maine yeh order diya hi nahi",dispute,hinglish
+"GST do baar laga diya hai bill mein",dispute,hinglish
+"damaged piece aaye the, credit note do pehle",dispute,hinglish
+"payment ruka hai kyunki delivery adhuri thi, challan dikhao",dispute,hinglish
+"aapne jo maal bheja tha usme quality alag thi, return karwao pehle",dispute,hinglish
+"माल कम आया था, पहले उसका हिसाब करो",dispute,hi
+"बिल में रेट गलत लगाया है",dispute,hi
+"माल खराब निघाला, परत घ्या",dispute,mr
+"बिल चुकीचे आहे, रेट वेगळा ठरला होता",dispute,mr
+"பொருள் குறைவாக வந்தது, முதலில் அதை சரி செய்யுங்கள்",dispute,ta
+"பில்லில் விலை தவறாக உள்ளது",dispute,ta
+"Goods were short by 10 bags, I will pay after you correct the bill",dispute,en
+"Rohit dekh raha hai, thoda time chahiye, tabiyat theek nahi",hardship,hinglish
+"ghar mein shok hai, abhi paise ki baat mat karo",hardship,hinglish
+"papa hospital mein hain, abhi bahut mushkil hai",hardship,hinglish
+"dukaan mein aag lag gayi, sab jal gaya",hardship,hinglish
+"pati ke jaane ke baad sab bikhar gaya hai, thoda samay do",hardship,hinglish
+"baadh mein poora stock kharab ho gaya, kuch nahi bacha",hardship,hinglish
+"bete ka operation hai is hafte, tension mein hu",hardship,hinglish
+"meri tabiyat bahut kharab hai, doctor ne rest bola hai",hardship,hinglish
+"kaarobaar bilkul thap ho gaya hai, ghar chalana mushkil hai bhai",hardship,hinglish
+"घर में किसी का देहांत हो गया है, अभी बात नहीं कर पाऊँगा",hardship,hi
+"बीमारी की वजह से दुकान एक महीने से बंद है",hardship,hi
+"वडील आजारी आहेत, दवाखान्यात आहेत",hardship,mr
+"घरात दुःखद घटना घडली आहे, काही दिवस थांबा",hardship,mr
+"அம்மா மருத்துவமனையில் இருக்கிறார், இப்போது கஷ்டமா இருக்கு",hardship,ta
+"கடை வெள்ளத்தில் மூழ்கிவிட்டது",hardship,ta
+"Wife passed away last week, please give me some time",hardship,en
+"Market bahut slow hai, thoda wait karo",excuse,hinglish
+"abhi nahi ho payega bhai",excuse,hinglish
+"dekhte hain, koshish karta hu",excuse,hinglish
+"party ka payment atka hua hai, aate hi dunga",excuse,hinglish
+"thoda time do yaar, sab adjust ho jayega",excuse,hinglish
+"abhi gala khali hai, baad mein baat karte hain",excuse,hinglish
+"owner bahar gaye hain, wo aayenge tab dekhenge",excuse,hinglish
+"haan haan bhej dunga, jab suraj pashchim se nikle",excuse,hinglish
+"bas aaj kal mein ho jayega, tension mat lo",excuse,hinglish
+"बाजार में बहुत मंदी है, थोड़ा रुको",excuse,hi
+"अभी नहीं हो पाएगा, बाद में देखते हैं",excuse,hi
+"सध्या बाजार थंड आहे, थोडं थांबा",excuse,mr
+"बघू नंतर, आता नाही जमणार",excuse,mr
+"இப்போது முடியாது, பிறகு பார்க்கலாம்",excuse,ta
+"சந்தை மிகவும் மந்தமாக இருக்கிறது, கொஞ்சம் பொறுங்கள்",excuse,ta
+"Cash flow is tight right now, will see what can be done",excuse,en
+"20 hazaar ka aur maal bhej do udhaar pe",new_order,hinglish
+"naya stock chahiye, 50 bag cheeni bhej do",new_order,hinglish
+"agle hafte payment kar dunga, abhi 30 bag aur bhej do",new_order,hinglish
+"order dena hai, list WhatsApp kar raha hu",new_order,hinglish
+"Diwali ke liye 100 dibbe ghee chahiye, kab tak aa jayega?",new_order,hinglish
+"maal khatam ho gaya hai, jaldi se aur bhejo",new_order,hinglish
+"same order phir se bhej do, paisa aate hi de dunga",new_order,hinglish
+"aur 10 carton oil chahiye udhaar pe, pakka hisaab ho jayega",new_order,hinglish
+"stock chahiye bhai, rate wahi rakhna jo pichli baar tha",new_order,hinglish
+"नया माल भेज दो, 30 बोरी चावल चाहिए",new_order,hi
+"इस बार भी उधार पर भेज दीजिए, 25 हज़ार का सामान",new_order,hi
+"50 गोणी गहू पाठवा, पैसे नंतर देतो",new_order,mr
+"नवीन ऑर्डर द्यायचा आहे, उद्या यादी पाठवतो",new_order,mr
+"புதிய சரக்கு வேண்டும், 40 மூட்டை அரிசி அனுப்புங்கள்",new_order,ta
+"கடனில் இன்னும் 20000 ரூபாய்க்கு பொருள் அனுப்ப முடியுமா",new_order,ta
+"Please send another 15 cartons on credit, will clear all dues next month",new_order,en
