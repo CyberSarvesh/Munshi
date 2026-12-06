@@ -12,13 +12,18 @@ import copy
 import re
 from datetime import timedelta
 
+from pathlib import Path
+
+from .. import events, sie
 from .. import mock_data as m
-from ..agents import credit_gate, guardian, negotiator
+from ..agents import credit_gate, guardian, negotiator, reader
 from ..memory import RelationshipMemory
 from ..pipeline import Pipeline
 from ..promises import parse_amount
 from ..schemas import Decision, Intent, Invoice, Tone
 
+SAMPLES = Path(__file__).resolve().parents[2] / "samples"
+KHATA = SAMPLES / "khata_page.png"           # handwritten-style page whose lines match the demo ledger
 BUSINESS = "Gupta Agencies"
 OWNER = "Rajesh Gupta"
 TONE_EMOJI = {Tone.WARM: "🟢", Tone.FIRM: "🟠", Tone.PLAN: "🔵", Tone.FORMAL: "🔒",
@@ -37,10 +42,14 @@ VIOLATION_TEXT = {
 class DemoSession:
     def __init__(self, use_memory: bool = True) -> None:
         self.use_memory = use_memory
+        self._snap: dict | None = None    # the fresh 8 AM state, built once (SIE calls) and copied on reset
         self.reset()
 
     # ------------------------------------------------------------ setup
     def reset(self) -> None:
+        if self._snap is not None:        # instant reset: a live demo must not wait on the network
+            self.__dict__.update(copy.deepcopy(self._snap))
+            return
         self.debtors = copy.deepcopy(m.DEBTORS)
         self.invoices = copy.deepcopy(m.INVOICES)
         self.promises = copy.deepcopy(m.PROMISES)
@@ -48,11 +57,7 @@ class DemoSession:
         mem = None
         if self.use_memory:
             mem = RelationshipMemory()
-            for d in self.debtors:
-                for n in d.notes:
-                    mem.add(d.id, n)
-            for did, text, kind in m.MEMORY:
-                mem.add(did, text, kind)
+            mem.add_many([(d.id, n, "note") for d in self.debtors for n in d.notes] + list(m.MEMORY))
         self.pipe = Pipeline(self.debtors, self.invoices, self.promises, BUSINESS, mem)
         self.owner_chat: list[dict] = []
         self.debtor_chats: dict[str, list[dict]] = {d.id: [] for d in self.debtors}
@@ -63,20 +68,22 @@ class DemoSession:
         self.items: list[Decision] = []
         self.decs: dict[str, Decision] = {}
         self._morning()
+        self._snap = copy.deepcopy({k: v for k, v in self.__dict__.items() if k != "_snap"})
 
     def _clock(self) -> str:
         h, mi = divmod(self.minutes, 60)
         self.minutes += 1
         return f"{(h - 1) % 12 + 1}:{mi:02d} {'AM' if h < 12 else 'PM'}"
 
-    def _say(self, text: str, who: str = "munshi") -> None:
-        self.owner_chat.append({"who": who, "text": text, "time": self._clock()})
+    def _say(self, text: str, who: str = "munshi", **extra) -> None:
+        self.owner_chat.append({"who": who, "text": text, "time": self._clock(), **extra})
 
     def _to_debtor(self, did: str, text: str, who: str = "business") -> None:
         self.debtor_chats[did].append({"who": who, "text": text, "time": self._clock()})
 
     def _t(self, line: str) -> None:
         self.trace.append(line)
+        events.emit("trace", n=len(self.trace), line=line)
 
     def _deb(self, did: str):
         return next(d for d in self.debtors if d.id == did)
@@ -184,14 +191,16 @@ class DemoSession:
         self._say(f"✅ Sent to {deb.name}.")
 
     def _blocked(self, d: Decision, violations: list[str]) -> None:
-        why = ", ".join(VIOLATION_TEXT.get(v, v) for v in violations)
+        shown = [v for v in violations if v != "formal_needs_owner"] or violations   # lead with the real problem
+        why = ", ".join(VIOLATION_TEXT.get(v, v) for v in shown)
         self.focus = {"kind": "safe", "did": d.debtor_id}
         self._say(f"🛑 Yeh message nahi bhej sakta -- {why}. Isse rishta bhi bigdega aur legal risk bhi hai.\n"
                   "Kya main firm lekin respectful version likhun? Reply **haan**.")
 
     def _edit(self, n: int, text: str) -> None:
         f = self.focus
-        d = self.decs[f["did"]] if f and f["kind"] == "draft" and n == 2 else \
+        # "2 -- ..." edits the card the owner is looking at (a draft or a formal notice)
+        d = self.decs[f["did"]] if f and f["kind"] in ("draft", "formal") and n == 2 else \
             (self.items[n - 1] if 1 <= n <= len(self.items) else None)
         if not d:
             return self._say("Is number ka koi draft nahi hai.")
@@ -208,7 +217,7 @@ class DemoSession:
         d = self.decs[self.focus["did"]]
         deb = self._deb(d.debtor_id)
         firm = Decision(d.debtor_id, Tone.FIRM, d.reason, d.evidence)
-        d.draft = negotiator.draft(firm, deb, self.pipe._context(deb, self.day))
+        d.tone, d.draft = Tone.FIRM, negotiator.draft(firm, deb, self.pipe._context(deb, self.day))
         self.focus = {"kind": "draft", "did": d.debtor_id}
         self._say(f"Yeh raha firm lekin respectful version:\n_{d.draft}_\n\nReply **1** to send · **3** to skip")
 
@@ -305,6 +314,41 @@ class DemoSession:
         self._t(f"credit_gate -> {g.value} limit={inr(gate.limit)}")
         self._say(f"🚦 **Credit Gate -- {deb.name} ko ₹{inr(requested)} aur chahiye**\n{ev}\n\n{body}")
 
+    # ------------------------------------------------------------ khata photo (Reader)
+    def khata_photo(self) -> None:
+        self._say("Kal ka khata 📒", "owner", image="/samples/" + KHATA.name)
+
+    def khata_read(self) -> None:
+        text, how = sie.ocr(KHATA.read_bytes(), "png"), "SIE OCR"
+        if not text:                                  # no SIE: read the page's typed transcript instead
+            text, how = KHATA.with_suffix(".txt").read_text(encoding="utf-8"), "typed transcript (SIE offline)"
+        entries = reader.parse_khata(text, self.debtors)
+        self._t(f"reader -> {how}: {len(entries)} lines")
+        lines, ok, review = [], 0, 0
+        for e in entries:
+            who = self._deb(e.debtor_id).name if e.debtor_id else e.name
+            head = f"{who} · ₹{inr(e.amount)} {'jama' if e.kind == 'payment' else 'udhaar'}" + \
+                   (f" · {e.on:%d %b}" if e.on else "")
+            inv = self._books_match(e)
+            if inv and not e.needs_review:
+                ok += 1
+                lines.append(f"✓ {head} -> {inv}")
+            else:
+                review += 1
+                why = "naya naam, kaun hai? Main guess nahi karunga" if not e.debtor_id else "books se match nahi hua, check karein"
+                lines.append(f"❓ {head} -> {why}")
+        self._t(f"reader -> {ok} match the books, {review} need review")
+        nl = "\n"
+        self._say(f"📖 **Khata padh liya** -- {len(entries)} lines ({how}){nl}{nl.join(lines)}{nl}{nl}"
+                  f"**{ok} of {ok + review}** entries already match your books."
+                  + (f" {review} ko aap confirm karein." if review else ""))
+
+    def _books_match(self, e: reader.LedgerEntry) -> str | None:
+        invs = [i for i in self.invoices if i.debtor_id == e.debtor_id]
+        if e.kind == "payment":
+            return next((f"recorded on {i.id}" for i in invs if i.paid >= e.amount), None)
+        return next((i.id for i in invs if i.amount == e.amount and i.issued_on == e.on), None)
+
     # ------------------------------------------------------------ bank SMS
     def sms(self, raw: str) -> None:
         raw = raw.strip()
@@ -320,17 +364,19 @@ class DemoSession:
         deb = self._deb(pay.matched_debtor)
         closed = [i.id for i in self.invoices if before.get(i.id, 0) > 0 and i.outstanding == 0]
         left = sum(i.outstanding for i in self.invoices if i.debtor_id == deb.id)
+        kept = False
         for pr in self.promises:
             if pr.debtor_id == deb.id and pr.kept is None:
-                pr.kept = True
+                pr.kept = kept = True
         if left == 0:
             self.status[deb.id] = "settled"
         self._t(f"reconciler -> {pay.payer_text} => {deb.name} conf={pay.match_confidence}")
-        tail = ("No more reminders will go to him." if left == 0
+        tail = (f"{deb.name.split()[0]} ji ka hisaab clear. Ab koi reminder nahi jayega." if left == 0
                 else f"Baaki ₹{inr(left)}. Reminder dheere chalega.")
+        promise = "Promise **kept** -- reliability score goes up.\n" if kept else ""
         self._say(f"💰 **Paisa aaya!** ₹{inr(pay.amount)} from *{pay.payer_text}* -> matched to **{deb.name}**"
                   f"{' (' + ', '.join(closed) + ')' if closed else ''} · confidence {pay.match_confidence:.2f}\n"
-                  f"{'✔️ Invoice closed. ' if closed else ''}Promise **kept** -- reliability score goes up.\n{tail}")
+                  f"{'✔️ Invoice closed. ' if closed else ''}{promise}{tail}")
 
     # ------------------------------------------------------------ state for the UI
     def state(self) -> dict:
@@ -341,7 +387,8 @@ class DemoSession:
             rows.append({"id": d.id, "name": d.name, "shop": d.shop, "city": d.city, "language": d.language,
                          "owed": owed, "tone": dec.tone.value if dec else "-",
                          "status": self.status.get(d.id, "")})
-        return {"owner": OWNER, "business": BUSINESS, "owner_chat": self.owner_chat,
-                "debtor_chats": self.debtor_chats, "debtors": rows, "trace": self.trace[-40:],
+        from .. import sie
+        return {"sie": sie.mode(), "owner": OWNER, "business": BUSINESS, "owner_chat": self.owner_chat,
+                "debtor_chats": self.debtor_chats, "debtors": rows, "trace": self.trace[-40:], "trace_n": len(self.trace),
                 "total_owed": sum(i.outstanding for i in self.invoices),
                 "replies": [{"debtor_id": a, "text": b} for a, b, _ in m.REPLIES]}

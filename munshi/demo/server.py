@@ -2,11 +2,14 @@
 from __future__ import annotations
 
 import json
+import queue
+import re
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from .session import DemoSession
+from .. import events
+from .session import KHATA, SAMPLES, DemoSession
 
 STATIC = Path(__file__).parent / "static"
 LOCK = threading.Lock()
@@ -18,12 +21,21 @@ def _gym_worker() -> None:
     from .. import gym
     GYM["state"] = "running"
     try:
-        r = gym.run()
+        with events.muted():                                 # keep the live event stream for the demo
+            r = gym.run()
         GYM.update(state="done", summary=r.summary(), recovery=r.recovery_rate, days_to_cash=r.days_to_cash,
                    relationship=r.relationship_score, intent=r.intent_accuracy,
                    recon=r.reconciliation_accuracy, violations=r.guardian_violations, personas=r.per_persona)
     except Exception as e:                                   # keep the demo alive
         GYM.update(state="error", error=str(e)[:200])
+
+
+def _warm_ocr() -> None:
+    """OCR the demo khata once in the background (it takes seconds); the scene then reads the cached text."""
+    from .. import sie
+    if sie.mode() == "live":
+        with events.muted():
+            sie.ocr(KHATA.read_bytes(), "png")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -35,7 +47,41 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _events(self) -> None:
+        """Server-Sent Events: every agent step and SIE call, as it happens."""
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.send_header("Cache-Control", "no-cache")
+        self.end_headers()
+        q = events.subscribe()
+        try:
+            self.wfile.write(b"retry: 2000\n\n")
+            self.wfile.flush()
+            while True:
+                try:
+                    evt = q.get(timeout=15)
+                    self.wfile.write(f"data: {json.dumps(evt, ensure_ascii=False)}\n\n".encode("utf-8"))
+                except queue.Empty:
+                    self.wfile.write(b": ping\n\n")
+                self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+            pass
+        finally:
+            events.unsubscribe(q)
+
     def do_GET(self) -> None:
+        if self.path == "/api/events":
+            return self._events()
+        m = re.fullmatch(r"/samples/([\w-]+\.png)", self.path)
+        if m and (SAMPLES / m.group(1)).is_file():
+            body = (SAMPLES / m.group(1)).read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "image/png")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "max-age=3600")
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if self.path == "/api/state":
             with LOCK:
                 return self._json({**SESSION.state(), "gym": GYM})
@@ -67,6 +113,10 @@ class Handler(BaseHTTPRequestHandler):
                     SESSION.owner_text(str(data.get("text", "")))
                 elif self.path == "/api/debtor":
                     SESSION.debtor_text(str(data.get("debtor_id", "")), str(data.get("text", "")))
+                elif self.path == "/api/khata/photo":
+                    SESSION.khata_photo()
+                elif self.path == "/api/khata/read":
+                    SESSION.khata_read()
                 elif self.path == "/api/sms":
                     SESSION.sms(str(data.get("text", "")))
                 else:
@@ -84,7 +134,9 @@ def main(port: int = 8000) -> None:
     global SESSION
     SESSION = DemoSession()
     threading.Thread(target=_gym_worker, daemon=True).start()
+    threading.Thread(target=_warm_ocr, daemon=True).start()
     srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    srv.daemon_threads = True                                # open event streams must not block Ctrl+C
     print(f"Munshi demo: http://127.0.0.1:{port}")
     srv.serve_forever()
 
