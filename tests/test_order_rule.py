@@ -29,6 +29,11 @@ NOT_ORDERS = [
     "The goods were damaged, please send replacements first",
     "Market bahut slow hai, thoda wait karo",
     "screenshot bhej dun?",
+    "bhai thoda aur time chahiye",                                      # asking for time, not goods
+    "aur 2 din chahiye, phir bhej dunga",
+    "udhaar chukane ke liye thoda waqt chahiye",
+    "बाकी उधार अगले हफ्ते, थोडा वेळ पाहिजे",
+    "need credit period extended by a week",
 ]
 
 

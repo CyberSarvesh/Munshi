@@ -84,8 +84,18 @@ NOT_AN_ORDER_RE = re.compile(
     re.I)
 
 
+# Asking for more TIME is not an order: "thoda aur time chahiye" has "aur" + "chahiye" but wants no goods.
+TIME_ASK_RE = re.compile(
+    r"\b(?:time|samay|waqt|mohlat|din|days?|hafta|week|period|muddat)\s+(?:aur\s+|more\s+)?"
+    r"(?:chahiye|chahie|chaiye|do|de\s+do|dijiye|dena|need(?:ed)?|extend\w*)\b|\bextend\w*\b"
+    r"|(?:समय|वक्त|मोहलत|मुदत|वेळ|दिवस|दिन)\s*(?:और\s+)?(?:चाहिए|चाहिये|दो|दीजिए|पाहिजे|द्या|हवा|हवे)"
+    r"|அவகாசம்|நேரம்\s*வேண்டும்",
+    re.I)
+
+
 def is_order(text: str) -> bool:
-    return bool(ORDER_WORD_RE.search(text) and REQUEST_RE.search(text) and not NOT_AN_ORDER_RE.search(text))
+    return bool(ORDER_WORD_RE.search(text) and REQUEST_RE.search(text)
+                and not NOT_AN_ORDER_RE.search(text) and not TIME_ASK_RE.search(text))
 
 
 def classify_scored(text: str) -> tuple[Intent, float]:
