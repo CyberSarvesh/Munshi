@@ -118,6 +118,11 @@ reminder to everyone who owes money every few days. Same personas, same 30 days 
 The money comes back either way; the difference is what it costs the relationship. (Scripted personas,
 deterministic. The 43% is capped by the dispute, the ghost and the hardship case, which nobody should chase.)
 
+Want harder debtors? `python -m munshi.gym --llm-personas` lets an LLM word the debtors' replies (needs
+`LLM_API_KEY`). What each debtor means, and whether they really pay, is still decided by the hidden script, so the
+money outcome does not change; only the wording does, and the run prints how many replies the LLM really wrote.
+The default stays scripted and deterministic, and the tests never use the LLM.
+
 ### Reading replies: a labelled test set
 
 The Gym's replies are scripted, so it cannot say how well Munshi reads real messages. `data/replies_labelled.csv`

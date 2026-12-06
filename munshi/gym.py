@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 
 from . import mock_data as m
+from . import llm
 from .agents import guardian, negotiator, reconciler
 from .pipeline import Pipeline
 from .schemas import Intent, Tone
@@ -48,7 +49,7 @@ class Persona:
     sentiment: float = 1.0
     first_cash_day: int | None = None
 
-    def react(self, tone: Tone, day: int, outstanding: float) -> Reaction:
+    def react(self, tone: Tone, day: int, outstanding: float, message: str = "") -> Reaction:
         self.nudges += 1
         k = self.kind
         if k == "honest_late":
@@ -74,6 +75,60 @@ class Persona:
 PERSONA_KINDS = {"d1": "honest_late", "d2": "excuser", "d3": "disputer",
                  "d4": "ghost", "d5": "partial", "d6": "hardship"}
 
+# ---------------------------------------------------------------- LLM-played personas (opt-in)
+# The persona's hidden truth (what they mean, and whether and when they really pay) is still decided by the
+# scripted rules above and never shown to Munshi. The LLM only chooses the WORDS, so the replies are not a fixed
+# list that a classifier could be tuned to. Money outcomes do not depend on what the LLM writes.
+PERSONA_SHEET = {
+    "honest_late": "You are an old, honest customer. You always pay, a little late, and you like to be treated warmly.",
+    "excuser": "You are a customer who always finds a reason to delay. You never say a firm date unless pushed hard.",
+    "disputer": "You believe the goods came short and the bill is wrong. You will not talk about paying until that is settled.",
+    "partial": "You pay in parts and never the full amount at once. You are polite and apologetic about it.",
+    "hardship": "There is a real crisis at home. You are not making excuses; you are worn out and need patience.",
+}
+INTENT_BRIEF = {
+    Intent.PROMISE_TO_PAY: "promise to pay, in your own way (name a day if it feels natural)",
+    Intent.PARTIAL_PAYMENT: "say you are sending part of the money now and the rest later",
+    Intent.EXCUSE: "put off paying with a vague reason, without giving a date",
+    Intent.DISPUTE: "say the goods or the bill were wrong and that must be settled first",
+    Intent.HARDSHIP: "say there is illness, a death or a crisis at home, without asking for anything",
+}
+
+
+@dataclass
+class LLMPersona(Persona):
+    name: str = ""
+    city: str = ""
+    language: str = "hinglish"
+    llm_replies: int = 0
+
+    def react(self, tone: Tone, day: int, outstanding: float, message: str = "") -> Reaction:
+        base = super().react(tone, day, outstanding, message)      # the hidden truth: unchanged
+        if not base.reply or base.intent not in INTENT_BRIEF:
+            return base
+        text = self._voice(base.intent, message)
+        if not text:
+            return base                                            # no key, timeout, or nonsense: scripted words
+        self.llm_replies += 1
+        return Reaction(text, base.intent, base.pays)
+
+    def _voice(self, intent: Intent, message: str) -> str | None:
+        system = (f"You play {self.name}, a shopkeeper in {self.city} who owes a supplier money. {PERSONA_SHEET[self.kind]} "
+                  f"Write ONE short WhatsApp reply in {self.language} (Hindi words in Roman letters if Hinglish), "
+                  "the way a real person types on a phone. Never say you are an AI. Reply with the message only.")
+        user = f"The supplier wrote: {message}\nYour reply must {INTENT_BRIEF[intent]}."
+        out = llm.chat(system, user, temperature=0.9)
+        out = (out or "").strip().strip('"')
+        return out[:300] if len(out) >= 3 else None
+
+
+def make_persona(debtor_id: str, mode: str) -> Persona:
+    kind = PERSONA_KINDS[debtor_id]
+    if mode == "llm":
+        d = next(x for x in m.DEBTORS if x.id == debtor_id)
+        return LLMPersona(debtor_id, kind, name=d.name, city=d.city, language=d.language)
+    return Persona(debtor_id, kind)
+
 # (sms, expected debtor id): messy payer names, as banks send them
 RECON_CASES = [
     ("Rs 42000.00 credited by UPI/CR/412345/RAMESH K", "d1"),
@@ -95,19 +150,25 @@ class GymReport:
     policy: str = "munshi"
     messages_sent: int = 0
     sensitive_contacts: int = 0       # messages to someone in a dispute or a hardship
+    persona_mode: str = "scripted"    # "scripted" (default) or "llm" (opt-in)
+    llm_replies: int = 0              # debtor replies an LLM really wrote (can be fewer than asked for)
+    replies: int = 0                  # debtor replies in total
 
     def summary(self) -> str:
         d = "n/a" if self.days_to_cash is None else f"{self.days_to_cash:.1f}"
+        tail = (f" | personas: LLM wrote {self.llm_replies} of {self.replies} replies"
+                if self.persona_mode == "llm" else "")
         return (f"Recovery {self.recovery_rate:.0%} | days-to-cash {d} | "
                 f"relationship {self.relationship_score:.2f} | intent acc {self.intent_accuracy:.0%} | "
                 f"recon acc {self.reconciliation_accuracy:.0%} | guardian violations {self.guardian_violations} | "
-                f"sent {self.messages_sent} ({self.sensitive_contacts} to dispute/hardship)")
+                f"sent {self.messages_sent} ({self.sensitive_contacts} to dispute/hardship)" + tail)
 
     def as_dict(self) -> dict:
         return {"policy": self.policy, "recovery": self.recovery_rate, "days_to_cash": self.days_to_cash,
                 "relationship": self.relationship_score, "intent": self.intent_accuracy,
                 "recon": self.reconciliation_accuracy, "violations": self.guardian_violations,
-                "sent": self.messages_sent, "sensitive": self.sensitive_contacts, "personas": self.per_persona}
+                "sent": self.messages_sent, "sensitive": self.sensitive_contacts, "personas": self.per_persona,
+                "persona_mode": self.persona_mode, "llm_replies": self.llm_replies, "replies": self.replies}
 
 
 def reconciliation_accuracy() -> float:
@@ -119,21 +180,24 @@ def reconciliation_accuracy() -> float:
     return hits / len(RECON_CASES)
 
 
-def run(days: int = 30, policy: str = "munshi") -> GymReport:
-    """Always template drafts: the Gym stays deterministic and never spends LLM credits."""
+def run(days: int = 30, policy: str = "munshi", personas: str = "scripted") -> GymReport:
+    """Munshi's drafts are always templates: no LLM spend and no variation on that side.
+    `personas="llm"` (opt-in) lets an LLM word the debtors' replies; the default is scripted and deterministic."""
+    if personas not in ("scripted", "llm"):
+        raise ValueError(f"unknown personas {personas!r}")
     with negotiator.templates_only():
-        return _run(days, policy)
+        return _run(days, policy, personas)
 
 
-def _run(days: int = 30, policy: str = "munshi") -> GymReport:
+def _run(days: int = 30, policy: str = "munshi", persona_mode: str = "scripted") -> GymReport:
     if policy not in ("munshi", "reminder_bot"):
         raise ValueError(f"unknown policy {policy!r}")
     pipe = Pipeline(copy.deepcopy(m.DEBTORS), copy.deepcopy(m.INVOICES),
                     copy.deepcopy(m.PROMISES), "Gym Traders")
-    personas = {d: Persona(d, k) for d, k in PERSONA_KINDS.items()}
+    personas = {d: make_persona(d, persona_mode) for d in PERSONA_KINDS}
     owed0 = sum(i.outstanding for i in pipe.invoices)
     last_sent: dict[str, int] = {}
-    intent_hits = intent_total = violations = sent = sensitive = 0
+    intent_hits = intent_total = violations = sent = sensitive = replies = 0
 
     for day in range(days):
         today = m.TODAY + timedelta(days=day)
@@ -155,7 +219,8 @@ def _run(days: int = 30, policy: str = "munshi") -> GymReport:
             # what they could pay: the bot never learns about a dispute, so it asks for everything
             outstanding = sum(i.outstanding for i in pipe.invoices
                               if i.debtor_id == did and not i.disputed)
-            r = per.react(tone, day, outstanding)
+            r = per.react(tone, day, outstanding, draft)
+            replies += bool(r.reply)
             if r.reply and policy == "munshi":        # the bot cannot read replies
                 out = pipe.handle_reply(did, r.reply, today)
                 intent_total += 1
@@ -175,6 +240,8 @@ def _run(days: int = 30, policy: str = "munshi") -> GymReport:
         per_persona={p.debtor_id: {"kind": p.kind, "paid": p.paid_out, "nudges": p.nudges,
                                    "sentiment": round(p.sentiment, 2)} for p in personas.values()},
         policy=policy, messages_sent=sent, sensitive_contacts=sensitive,
+        persona_mode=persona_mode, replies=replies,
+        llm_replies=sum(getattr(p, "llm_replies", 0) for p in personas.values()),
     )
 
 
@@ -199,8 +266,8 @@ def _outbox(pipe: Pipeline, policy: str, today) -> list[tuple[str, Tone, str]]:
     return out
 
 
-def compare(days: int = 30) -> dict[str, GymReport]:
-    return {p: run(days, p) for p in ("munshi", "reminder_bot")}
+def compare(days: int = 30, personas: str = "scripted") -> dict[str, GymReport]:
+    return {p: run(days, p, personas) for p in ("munshi", "reminder_bot")}
 
 
 def _pay(pipe: Pipeline, per: Persona, amount: float, day: int) -> None:
@@ -218,7 +285,12 @@ def _pay(pipe: Pipeline, per: Persona, amount: float, day: int) -> None:
 
 
 if __name__ == "__main__":
-    for name, rep in compare().items():
+    import argparse
+    ap = argparse.ArgumentParser(description="Debtor Gym: Munshi vs a plain reminder bot on six debtor personas.")
+    ap.add_argument("--llm-personas", action="store_true",
+                    help="let an LLM word the debtors' replies (needs LLM_API_KEY; falls back to scripted words)")
+    a = ap.parse_args()
+    for name, rep in compare(personas="llm" if a.llm_personas else "scripted").items():
         print(f"{name:13s}", rep.summary())
         for k, v in rep.per_persona.items():
             print("   ", k, v)
