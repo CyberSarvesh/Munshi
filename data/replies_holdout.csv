@@ -1,0 +1,49 @@
+text,intent,language
+"Sir main shanivaar ko aapke account mein daal dunga",promise_to_pay,hinglish
+"tension mat lijiye, 5 tareekh tak pura ho jayega",promise_to_pay,hinglish
+"Pakka bolta hu, agle mangalvaar tak aapka paisa mil jayega",promise_to_pay,hinglish
+"payment kal subah pehle kaam yahi karunga",promise_to_pay,hinglish
+"मैं सोमवार को पूरी रकम ट्रांसफर करवा दूँगा",promise_to_pay,hi
+"पुढच्या बुधवारी पैसे पाठवून देतो",promise_to_pay,mr
+"வருகிற திங்கள் கிழமை முழுப் பணத்தையும் அனுப்பிவிடுவேன்",promise_to_pay,ta
+"Will clear the whole dues by Friday evening, you have my word",promise_to_pay,en
+"abhi 6000 daal diya hai, bacha hua mahine ke end tak",partial_payment,hinglish
+"aaj thoda bhej raha hu, poora ek hafte mein",partial_payment,hinglish
+"अभी पाँच हज़ार भेज रहा हूँ, बाकी पैसे अगले हफ्ते",partial_payment,hi
+"आत्ता निम्मी रक्कम पाठवतो, बाकी महिन्याच्या शेवटी",partial_payment,mr
+"இன்று பாதி தொகை அனுப்புகிறேன், மீதி அடுத்த மாதம்",partial_payment,ta
+"Sending 10k today as part payment, balance in two weeks",partial_payment,en
+"bhai maine parso hi NEFT kar diya tha, ek baar apna statement dekho",paid_claim,hinglish
+"Paisa chala gaya hai aapke khate mein, ab kyun puch rahe ho",paid_claim,hinglish
+"पैसे कल ही आपके खाते में डाल दिए थे",paid_claim,hi
+"मी परवाच ऑनलाईन पेमेंट केलं आहे",paid_claim,mr
+"நேற்று காலையிலேயே பணம் செலுத்திவிட்டேன்",paid_claim,ta
+"I have already made the payment through GPay yesterday",paid_claim,en
+"ye bill sahi nahi hai, aapne do baar charge kiya hai",dispute,hinglish
+"maal toota hua aaya tha, usko wapas lo pehle",dispute,hinglish
+"आपने जो रेट बताया था उससे ज्यादा लगाया है, पहले ठीक करो",dispute,hi
+"ऑर्डरप्रमाणे माल आला नाही, आधी तो पाठवा",dispute,mr
+"எனக்கு வந்த பொருள் தரம் குறைவு, பில்லை மாற்றுங்கள்",dispute,ta
+"The invoice shows 50 units but we only received 40",dispute,en
+"bhai bahut pareshani chal rahi hai ghar mein, thoda samay de do",hardship,hinglish
+"meri biwi ki tabiyat kharab hai, hospital ke chakkar lag rahe hain",hardship,hinglish
+"dukaan ka sab saman barish mein bheeg gaya, nuksaan bahut hua",hardship,hinglish
+"पिताजी का निधन हो गया, अभी कुछ नहीं सूझ रहा",hardship,hi
+"आईला कॅन्सर झालाय, उपचारांचा खर्च खूप आहे",hardship,mr
+"எங்கள் வீட்டில் துக்கம், இப்போது எதுவும் பேச முடியாது",hardship,ta
+"My father is in ICU, I cannot think about payments right now",hardship,en
+"bhai accident ho gaya tha, do mahine se kaam par nahi ja paya",hardship,hinglish
+"boss se baat karke bataunga, abhi kuch keh nahi sakta",excuse,hinglish
+"season off chal raha hai yaar, abhi bilkul nahi",excuse,hinglish
+"थोड़ा रुक जाइए, अभी हाथ तंग है",excuse,hi
+"सध्या हात तंग आहे, नंतर बघूया",excuse,mr
+"இப்போதைக்கு வழி இல்லை, அப்புறம் பார்க்கலாம்",excuse,ta
+"Things are quiet right now, let me get back to you",excuse,en
+"bhai 40 bori atta aur bhej dena, paisa baad mein dekhte hain",new_order,hinglish
+"next month ke liye 25 carton biscuit chahiye, udhaar pe de do",new_order,hinglish
+"hisaab chalta rahega, pehle ye nayi list ka maal pahucha do",new_order,hinglish
+"पिछला बकाया महीने के अंत में दूँगा, अभी 20 डिब्बे तेल भेज दो",new_order,hi
+"मला 15 पोती साखर हवी आहे, उधारीवर पाठवा",new_order,mr
+"எனக்கு 30 பெட்டி சோப்பு வேண்டும், கடனில் அனுப்புங்கள்",new_order,ta
+"Please dispatch 12 boxes of tea on credit, same rate as last time",new_order,en
+"stock khatam hone wala hai, jaldi se 50 kg dal aur bhijwa do",new_order,hinglish
