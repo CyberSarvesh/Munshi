@@ -99,6 +99,33 @@ We report:
 - **Intent-classification accuracy** on a labelled Hinglish reply set
 - **Reconciliation accuracy** on messy bank SMS
 - **Guardian violations** — target: **0**
+- **Messages sent**, and how many went to someone in a dispute or a hardship
+
+Every run also scores a **baseline**: the plain reminder bot most tools ship, sending the same polite
+reminder to everyone who owes money every few days. Same personas, same 30 days (`python -m munshi.gym`):
+
+| | Munshi | Reminder bot |
+|---|---|---|
+| Money recovered | 43% | 43% |
+| Messages sent | **7** | 37 |
+| …to someone grieving or disputing | **0** | 20 |
+| Relationship score | **0.96** | 0.53 |
+| Guardian violations | 0 | n/a |
+
+The money comes back either way; the difference is what it costs the relationship. (Scripted personas,
+deterministic. The 43% is capped by the dispute, the ghost and the hardship case, which nobody should chase.)
+
+## Munshi between mornings
+
+Munshi keeps working while the owner runs the shop, inside tight limits:
+
+- **Promises close themselves.** When the money lands, the promise is marked kept; a day after the date
+  passes unpaid, it is marked broken, and the Promise Reliability Score moves either way.
+- **Silence is information.** Five days without a reply to our message, and Munshi stops drafting reminders
+  for that customer and hands them to the owner for a call.
+- **A legal notice goes once.** After the MSMED notice, follow-ups are firm reminders, never a second notice.
+- **The only thing it sends unasked is a thank-you**, and that still passes the Guardian. Every chase waits
+  for the owner in the next morning's brief.
 
 ## Repo structure
 
@@ -147,6 +174,8 @@ python -m munshi.demo        # then open http://127.0.0.1:8000
 python -m pytest tests -q    # unit tests always run offline
 ```
 
+The walkthrough has 15 scenes, ending with **A week later**: the calendar jumps to 12 Dec, a payment lands, a promise closes, a silent customer is handed to the owner, and a fresh brief arrives.
+
 Presenting: **→ / Space** next scene · **←** previous scene · **A** autoplay · **R** reset · **Esc** closes the scoreboard. Click any progress dot in the top bar to jump straight to that scene (handy in Q&A). The **SIE live** badge shows whether answers come from SIE or the local fallback; if SIE drops mid-demo, Munshi switches to the fallback instead of crashing. The *Agents at work* log is streamed live from the server: every SIE call appears as it runs, with its model, item count and real latency. The khata scene OCRs [`samples/khata_page.png`](samples/khata_page.png) once in the background at startup (it takes a few seconds) and the log labels that result as cached; without SIE it reads the page's typed transcript and says so.
 
 Without SIE configured, Munshi falls back to lightweight local heuristics so you can explore the code — but the real thing runs on SIE.
@@ -163,7 +192,8 @@ Without SIE configured, Munshi falls back to lightweight local heuristics so you
 - [x] "Aaj ka Hisaab" brief and end-to-end pipeline
 - [x] WhatsApp-style demo UI (`python -m munshi.demo`, then open http://127.0.0.1:8000). Mock data; nothing is really sent
 - [ ] Real WhatsApp link (Twilio sandbox) and an LLM key for non-template drafts
-- [x] Debtor Gym + metrics (scripted personas; LLM-played personas still to do)
+- [x] Debtor Gym + metrics, with a reminder-bot baseline (scripted personas; LLM-played personas still to do)
+- [x] Autopilot between mornings: promises close themselves, silence escalates to the owner, legal notice only once
 
 ## Responsible use
 
