@@ -130,28 +130,46 @@ holds **112 replies, 16 per intent**, in Hinglish, Hindi, Marathi, Tamil and Eng
 ("jab suraj pashchim se nikle"), a bare "bhej diya" with no proof, grief said indirectly, and orders mixed with
 promises. Run `python -m munshi.eval_intents` (add `--errors` to list every miss).
 
-| | SIE (zero-shot rerank) | Offline fallback |
-|---|---|---|
-| Accuracy | **84.8%** | 58.9% |
-| Hindi / Marathi / Tamil | 87% / 86% / 86% | 27% / 36% / 36% |
-| Hardship recall | 100% (16 of 16) | 100% (16 of 16) |
+There are two files, and only one of them has ever been tuned on:
 
-SIE reads Hindi, Marathi and Tamil that the offline stand-in mostly cannot. Measured on 6 Dec on the full set.
+| | Tuned-on set (112) | Held-out set (48) |
+|---|---|---|
+| File | `data/replies_labelled.csv` | `data/replies_holdout.csv` |
+| SIE accuracy | 88.4% | **77.1%** |
+| SIE Hindi / Marathi / Tamil | 93% / 93% / 93% | 86% / 57% / 57% |
+| Offline fallback accuracy | 67.0% | 64.6% |
+| Hardship recall (SIE) | 100% | 75% |
+| Paid-claim recall (SIE) | 94% | 33% |
+
+`python -m munshi.eval_intents --file data/replies_holdout.csv` runs the held-out set. Measured on 6 Dec.
+**The held-out column is the one to quote.** The tuned-on column is higher because the safety and order rules were
+written while reading its misses, so it shows what the rules cover, not how Munshi does on new messages.
+
+The held-out set was written before the last round of changes, and its first run scored **66.7%** with SIE. The
+77.1% above is higher partly because of the new order rule (an order is goods plus a request, and it outranks a
+promise in the same message). That rule's word list came from a written brief, but the held-out misses had been
+printed by then and two Hinglish request forms ("pahucha do", "bhijwa do") were added after reading them. So the
+held-out order recall (8 of 8) is too optimistic, and the remaining held-out gains are small. Marathi and Tamil
+(57%) and "I have already paid" in a non-Roman script (33%) are the weak spots. Fresh replies are needed to
+measure further.
 
 Read these numbers with three cautions:
 
-- **Hardship is not a held-out result.** A first run read 5 of 16 grief and illness messages wrongly (fire, flood,
-  a husband's death, and Hindi and Tamil wording). We then added those words to the safety rule, which runs before
-  any model and reads grief, illness and disaster words in Roman, Devanagari and Tamil script. So the 100% shows the
-  rule covers this set, not how it will do on messages we have not seen. A quietly worded message with none of
-  those words can still be read as an excuse.
+- **Hardship is not a clean result on the tuned-on set.** A first run read 5 of 16 grief and illness messages
+  wrongly (fire, flood, a husband's death, Hindi and Tamil wording). We added those words to the safety rule,
+  which runs before any model and reads grief, illness and disaster words in Roman, Devanagari and Tamil script.
+  On messages we had not seen, quietly worded ones with none of those words (a flooded shop described without
+  the word, a family sorrow in Tamil) were still read as something else, so held-out hardship recall is 75%.
+  Grief words now only count as phrases, so an apology like "दुख है कि देर हुई" ("sorry for the delay") and a
+  "fire sale" are not read as hardship.
 - **Munshi does not hold back replies it is unsure about.** The model's score was tested as a way to do that, and
   it is too weak: a cut-off that sent 11 of the 17 errors to the owner also sent 28 correct reads there. So the
   score is not used, and a wrong read of a non-hardship reply still acts on that read.
 - **The set is ours.** It was written by us, not collected from real customers.
 
 A promise to pay ("kal tak bhej dunga") can no longer be read as "already paid": a forward-looking sentence with no
-past-tense marker takes that option off the list before the model chooses.
+past-tense marker takes that option off the list before the model chooses. That rule was also written while
+reading the tuned-on set's misses, so treat its effect there as fitted, not measured.
 
 ## Munshi between mornings
 
