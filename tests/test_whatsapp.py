@@ -164,7 +164,7 @@ def live():
 
 def stage_state(port):
     b = Browser(port)
-    s, _, r = b.req("GET", "/stage")
+    s, _, r = b.req("GET", f"/stage?key={server.WA.cfg.stage_key}")
     assert s == 302 and r.getheader("Location") == "/"
     return b
 
@@ -216,12 +216,40 @@ def test_other_visitors_never_see_the_stage_session(live):
     assert json.loads(other.req("GET", "/api/state")[1])["debtor_chats"]["d1"] == []
 
 
-def test_stage_needs_the_key_when_one_is_set(live):
+def test_stage_always_needs_the_key(live):
     port, h, sent = live
-    h.cfg.stage_key = "s3cret"
+    assert server.STAGE_KEY_GENERATED == [h.cfg.stage_key]        # a local run with no key makes one up
     assert Browser(port).req("GET", "/stage")[0] == 404
     assert Browser(port).req("GET", "/stage?key=wrong")[0] == 404
+    assert Browser(port).req("GET", "/stage?key=")[0] == 404
+    h.cfg.stage_key = "s3cret"
     assert Browser(port).req("GET", "/stage?key=s3cret")[0] == 302
+    assert Browser(port).req("GET", "/stage?key=" + server.STAGE_KEY_GENERATED[0])[0] == 404
+
+
+def test_hosted_without_a_stage_key_leaves_whatsapp_off():
+    h, _ = hub(players={RAMESH: "d1"})
+    h.cfg.public_url = "https://munshi.example"                   # hosted
+    srv = server.build_server("127.0.0.1", 0, template=DemoSession(), wa=h)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        port = srv.server_address[1]
+        assert server.WA is None and server.STORE.stage is None
+        assert Browser(port).req("GET", "/stage?key=anything")[0] == 404
+        assert Browser(port).req("POST", "/twilio/inbound", "From=x", {})[0] == 404
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_hosted_with_a_stage_key_turns_it_on():
+    h, _ = hub(players={RAMESH: "d1"}, stage_key="long-random-key")
+    h.cfg.public_url = "https://munshi.example"
+    srv = server.build_server("127.0.0.1", 0, template=DemoSession(), wa=h)
+    try:
+        assert server.WA is h and server.STORE.stage is not None and not server.STAGE_KEY_GENERATED
+    finally:
+        srv.server_close()
 
 
 def test_everything_is_off_without_twilio_keys():

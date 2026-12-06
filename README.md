@@ -241,7 +241,9 @@ Messages from the phone reach Munshi; when the owner approves a draft, it also g
    `MUNSHI_PUBLIC_URL` (your https address). Choose who plays whom with `MUNSHI_WA_PLAYERS=+91...=d1,+91...=d2`,
    or set `MUNSHI_WA_OPEN_SIGNUP=true` so a phone can type `play ramesh`.
 2. In the Twilio console, set the sandbox's "When a message comes in" URL to `https://<your host>/twilio/inbound` (POST).
-3. Start the demo, then open `/stage` (add `?key=...` if you set `MUNSHI_STAGE_KEY`). That page is the session the phones talk to.
+3. Start the demo, then open `/stage?key=<MUNSHI_STAGE_KEY>`. That page is the session the phones talk to, and the
+   key is always required. On a local run with no key, Munshi makes one up and prints the full link at startup. On a
+   public address (`MUNSHI_PUBLIC_URL` set) with no `MUNSHI_STAGE_KEY`, WhatsApp stays off and the log says why.
 
 Safety: a request without a valid Twilio signature is refused. Munshi messages only a phone that is a player **and**
 has written to the sandbox number first. It never messages anyone else, whatever the owner types, and there are at most 10 seats.

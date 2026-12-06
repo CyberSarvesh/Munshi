@@ -10,6 +10,7 @@ All data is mock and nothing is ever sent anywhere, so a public link exposes no 
 from __future__ import annotations
 
 import json
+import logging
 import os
 import queue
 import re
@@ -40,18 +41,43 @@ class Entry:
 
 
 class SessionStore:
-    """sid -> DemoSession. Bounded, LRU, with an idle timeout. The sid is always generated here."""
+    """sid -> DemoSession. Bounded, with an idle timeout. The sid is always generated here.
+
+    Opening the page only *issues* a sid (a few bytes). The session itself is made on the first API call that
+    carries it, so crawlers, link-preview bots and health checks never use up a seat. A seat is taken from
+    another visitor only if that visitor has been idle for `min_idle` seconds; when everyone is active the
+    newcomer gets one shared, read-only session instead of throwing a live visitor out.
+    """
 
     def __init__(self, template: DemoSession, max_sessions: int = 50, ttl: float = 1800,
-                 clock=time.monotonic) -> None:
+                 clock=time.monotonic, min_idle: float = 300, max_issued: int = 5000) -> None:
         self.template, self.max, self.ttl, self.clock = template, max_sessions, ttl, clock
+        self.min_idle, self.max_issued = min_idle, max_issued
         self._d: OrderedDict[str, Entry] = OrderedDict()
+        self._issued: OrderedDict[str, float] = OrderedDict()    # sids handed out, no session yet
         self._lock = threading.Lock()
+        self.shared: Entry | None = None         # read-only fallback when every seat is busy
         self.stage: Entry | None = None          # the one session real WhatsApp phones are attached to
         self.stage_sid: str | None = None
 
     def __len__(self) -> int:
         return len(self._d)
+
+    def issue(self) -> str:
+        """A new sid for a page view. Costs no session."""
+        sid = secrets.token_urlsafe(16)
+        with self._lock:
+            self._issued[sid] = self.clock()
+            while len(self._issued) > self.max_issued:
+                self._issued.popitem(last=False)
+        return sid
+
+    def knows(self, sid: str | None) -> bool:
+        with self._lock:
+            return bool(sid) and (sid in self._d or sid in self._issued or sid == self.stage_sid)
+
+    def is_shared(self, entry: Entry) -> bool:
+        return entry is self.shared and entry is not None
 
     def make_stage(self) -> str:
         """Create the WhatsApp 'stage' session. It is never evicted and never expires."""
@@ -59,8 +85,13 @@ class SessionStore:
         self.stage = Entry(self.template.fork(), self.clock())
         return self.stage_sid
 
-    def get(self, sid: str | None) -> tuple[str, Entry, bool]:
-        """Returns (sid, entry, is_new). An unknown or expired sid gets a fresh session and a NEW sid."""
+    def get(self, sid: str | None) -> tuple[str | None, Entry, bool]:
+        """Returns (sid, entry, set_cookie).
+
+        A sid we issued gets its session now, and the browser already has the cookie. An unknown or expired sid
+        is never adopted: the visitor gets a NEW sid. If all seats are busy the entry is the shared read-only
+        session and the sid is None (no cookie is set, so the next call tries again).
+        """
         if sid and self.stage is not None and sid == self.stage_sid:
             return sid, self.stage, False
         now = self.clock()
@@ -72,15 +103,27 @@ class SessionStore:
                 e.last = now
                 self._d.move_to_end(sid)
                 return sid, e, False
-            while len(self._d) >= self.max:
-                self._d.popitem(last=False)
-            new_sid = secrets.token_urlsafe(16)
-            e = self._d[new_sid] = Entry(self.template.fork(), now)
-            return new_sid, e, True
+            if len(self._d) >= self.max:
+                oldest = next(iter(self._d))
+                if now - self._d[oldest].last <= self.min_idle:      # everyone is active: do not evict anybody
+                    if self.shared is None:
+                        self.shared = Entry(self.template.fork(), now)
+                    return None, self.shared, False
+                del self._d[oldest]
+            issued = bool(sid) and self._issued.pop(sid, None) is not None
+            new_sid = sid if issued else secrets.token_urlsafe(16)
+            self._d[new_sid] = Entry(self.template.fork(), now)
+            return new_sid, self._d[new_sid], not issued
 
 
 STORE: SessionStore | None = None
 WA: whatsapp.Hub | None = None       # real WhatsApp through Twilio; None unless the TWILIO_* variables are set
+STAGE_KEY_GENERATED: list[str] = []  # a key made up at startup for a local run (printed once, never stored)
+log = logging.getLogger("munshi.demo")
+
+
+def shown_url(host: str, port: int) -> str:
+    return f"http://{'127.0.0.1' if host in ('0.0.0.0', '') else host}:{port}"
 
 
 # ------------------------------------------------------------------ background work
@@ -112,17 +155,20 @@ class Handler(BaseHTTPRequestHandler):
     _set_sid: str | None = None
 
     # -- session and headers
-    def _session(self) -> tuple[str, Entry]:
-        sid = None
+    def _cookie_sid(self) -> str | None:
         raw = self.headers.get("Cookie")
         if raw:
             try:
                 c = SimpleCookie(raw).get(COOKIE)
-                sid = c.value if c else None
+                return c.value if c else None
             except Exception:
-                sid = None
-        sid, entry, new = STORE.get(sid)
-        self._set_sid = sid if new else None
+                return None
+        return None
+
+    def _session(self) -> tuple[str | None, Entry]:
+        sid = self._cookie_sid()
+        sid, entry, set_cookie = STORE.get(sid)
+        self._set_sid = sid if set_cookie else None
         return sid, entry
 
     def _headers(self, code: int, ctype: str, length: int | None = None, extra: dict | None = None) -> None:
@@ -152,7 +198,7 @@ class Handler(BaseHTTPRequestHandler):
         """Server-Sent Events: this visitor's agent steps and SIE calls, as they happen."""
         sid, _ = self._session()
         self._headers(200, "text/event-stream; charset=utf-8", extra={"Cache-Control": "no-cache"})
-        q = events.subscribe(sid)
+        q = events.subscribe(sid or "shared")           # never the unscoped stream: that would show everyone's log
         try:
             self.wfile.write(b"retry: 2000\n\n")
             self.wfile.flush()
@@ -184,7 +230,10 @@ class Handler(BaseHTTPRequestHandler):
                 threading.Thread(target=_gym_worker, daemon=True).start()
             return self._json(GYM)
         if self.path in ("/", "/index.html"):
-            self._session()                 # the cookie is set on the first page load, before any API call
+            # The cookie is set on the page load, before any API call, but no session is made yet:
+            # bots and health checks that only fetch the page cost a few bytes, not a seat.
+            if not STORE.knows(self._cookie_sid()):
+                self._set_sid = STORE.issue()
             return self._send((STATIC / "index.html").read_bytes(), "text/html; charset=utf-8")
         if self.path.split("?")[0] == "/stage":
             return self._stage()
@@ -194,8 +243,9 @@ class Handler(BaseHTTPRequestHandler):
     def _stage(self) -> None:
         """Open the browser on the session that WhatsApp phones talk to: GET /stage?key=... then it goes to /."""
         key = parse_qs_one(self.path, "key")
-        if WA is None or STORE.stage is None or (WA.cfg.stage_key and not secrets.compare_digest(
-                key.encode(), WA.cfg.stage_key.encode())):
+        # The key is always required: this page drives the session that is wired to real phones.
+        if WA is None or STORE.stage is None or not WA.cfg.stage_key or not secrets.compare_digest(
+                key.encode(), WA.cfg.stage_key.encode()):
             return self._json({"error": "not found"}, 404)
         self._set_sid = STORE.stage_sid
         self._headers(302, "text/plain", 0, {"Location": "/"})
@@ -245,11 +295,13 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"error": "bad json"}, 400)
         text = str(data.get("text", ""))[:MAX_TEXT]
         sid, entry = self._session()
+        if STORE.is_shared(entry):          # every seat is busy: the shared demo is look-only
+            return self._json({"error": "busy", "message": "The demo is full right now. Try again in a minute."}, 503)
         S = entry.session
         # On the WhatsApp stage session, anything Munshi says to a debtor is also sent to that debtor's phone.
         relay = WA is not None and entry is STORE.stage
-        before = {d: len(c) for d, c in S.debtor_chats.items()} if relay else {}
         with entry.lock, events.bind(sid):
+            before = {d: len(c) for d, c in S.debtor_chats.items()} if relay else {}   # inside the lock: no race
             try:
                 if self.path == "/api/reset":
                     S.reset()
@@ -295,6 +347,16 @@ def build_server(host: str = "127.0.0.1", port: int = 8000, template: DemoSessio
                          max_sessions or int(os.getenv("MUNSHI_MAX_SESSIONS", "50")),
                          float(os.getenv("MUNSHI_SESSION_TTL", "1800")))
     WA = wa or whatsapp.Hub.from_env()
+    STAGE_KEY_GENERATED[:] = []
+    if WA and not WA.cfg.stage_key:
+        if WA.cfg.public_url:
+            # A public address with no key would let anyone who finds /stage approve messages that go to real phones.
+            log.warning("WhatsApp is OFF: MUNSHI_PUBLIC_URL is set but MUNSHI_STAGE_KEY is not. "
+                        "Set MUNSHI_STAGE_KEY to a long random string to turn it on.")
+            WA = None
+        else:                                                # local run: make a key up and print it at startup
+            WA.cfg.stage_key = secrets.token_urlsafe(9)
+            STAGE_KEY_GENERATED.append(WA.cfg.stage_key)
     if WA:
         STORE.make_stage()
     srv = ThreadingHTTPServer((host, port), Handler)
@@ -311,9 +373,9 @@ def main(port: int | None = None, host: str | None = None) -> None:
     shown = "127.0.0.1" if host in ("0.0.0.0", "") else host
     print(f"Munshi demo: http://{shown}:{port}" + ("   (listening on all interfaces)" if host == "0.0.0.0" else ""))
     if WA:
-        print(f"WhatsApp: on. Webhook path /twilio/inbound. Open the stage session at /stage"
-              f"{'?key=...' if WA.cfg.stage_key else ''}. Players: {len(WA.players)}"
-              f"{', open signup (play <name>)' if WA.cfg.open_signup else ''}")
+        key = f"?key={STAGE_KEY_GENERATED[0]}" if STAGE_KEY_GENERATED else "?key=<your MUNSHI_STAGE_KEY>"
+        print(f"WhatsApp: on. Webhook path /twilio/inbound. Open the stage session at {shown_url(host, port)}/stage{key}. "
+              f"Players: {len(WA.players)}{', open signup (play <name>)' if WA.cfg.open_signup else ''}")
     srv.serve_forever()
 
 
