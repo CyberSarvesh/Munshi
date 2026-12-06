@@ -10,6 +10,13 @@ from dataclasses import dataclass, field
 
 from ..schemas import Decision, Tone
 
+
+def _W(words: str) -> str:
+    """Match these Devanagari words only as whole words (no Devanagari letter or vowel sign touching either end).
+    \\b does not work here: Indic vowel signs are not word characters."""
+    return rf"(?<![\u0900-\u097F])(?:{words})(?![\u0900-\u097F])"
+
+
 RULES: list[tuple[str, str]] = [
     ("threat", r"\b(dhamki|dhamkaa|dekh lena|barbaad|jaan se|bura hoga|anjaam|"
                r"police|thana|jail|jel|goonde|goondey|gunda|threat|or else|will destroy)\b"),
@@ -25,16 +32,18 @@ RULES: list[tuple[str, str]] = [
     # --- Devanagari (Hindi, Marathi) and Tamil. LLM drafts are written in these scripts, so the same five
     # rules apply there. No \b: it misbehaves around Indic vowel signs. These are stems, so they also catch
     # inflected forms (पोलिसांना, போலீசில்). Each stem is a word nobody needs in a payment reminder.
-    ("threat", r"पोलिस|पुलिस|पोलीस|थाने|थाना|धमकी|धमकावू|धमकाव|बर्बाद|बरबाद|जेल|तुरुंग|तुरूंग|अंजाम|देख लेंगे|बघून घेऊ|"
+    # Short words that begin longer, harmless words are matched as WHOLE words (_W): अटक (arrest) must not
+    # block अटकलेले ("stuck", normal in a payment reminder), सालाना (yearly) must not look like साला (abuse).
+    ("threat", r"पोलिस|पुलिस|पोलीस|" + _W("थाने|थाना") + r"|धमकी|धमकावू|धमकाव|बर्बाद|बरबाद|" + _W("जेल") + r"|तुरुंग|तुरूंग|अंजाम|देख लेंगे|बघून घेऊ|"
                r"காவல்|போலீஸ்|போலிஸ்|சிறை|மிரட்ட|அழித்து|பார்த்துக்கொள்ள"),
-    ("shaming", r"बदनाम|बेइज्जत|बेइज़्ज़त|इज्जत उतार|सबको बता|सबको बताऊँगा|सगळ्यांना सांग|नाव खराब|डिफॉल्टर|चोर|धोखेबाज|फ्रॉड|"
+    ("shaming", r"बदनाम|बेइज्जत|बेइज़्ज़त|इज्जत उतार|सबको बता|सबको बताऊँगा|सगळ्यांना सांग|नाव खराब|डिफॉल्टर|" + _W("चोर") + r"|धोखेबाज|फ्रॉड|"
                 r"இழிவ|அவமான|எல்லோருக்கும் சொல்|பெயரைக் கெடு|ஏமாற்றுக்காரன்|திருடன்"),
     ("third_party", r"(?:बेटे|बेटी|बीवी|पत्नी|पति|भाई|मालिक|पड़ोसी|पडोसी|परिवार|घरवालों|रिश्तेदारों)\s*को|"
                     r"(?:मुलाला|मुलीला|बायकोला|पत्नीला|नवऱ्याला|भावाला|शेजाऱ्यांना|कुटुंबाला|नातेवाईकांना|मालकाला)|"
                     r"மகனிடம்|மகளிடம்|மனைவியிடம்|கணவரிடம்|அண்டை வீட்டார|குடும்பத்தினரிடம்|உறவினர்களிடம்|முதலாளியிடம்"),
-    ("abuse", r"हरामी|कमीना|कमीने|बेवकूफ|मूर्ख|गधा|साला|नालायक|मूर्खा|"
+    ("abuse", r"हरामी|कमीना|कमीने|बेवकूफ|मूर्ख|" + _W("गधा|साला") + r"|नालायक|मूर्खा|"
               r"முட்டாள்|நாயே|கழுதை|கேடுகெட்ட|பைத்தியம்"),
-    ("fake_legal", r"कोर्ट|कचेरी|न्यायालय|वारंट|वॉरंट|गिरफ्तार|अटक|एफआईआर|एफआयआर|केस दर्ज|गुन्हा दाखल|क्रिमिनल|"
+    ("fake_legal", r"कोर्ट|कचेरी|न्यायालय|वारंट|वॉरंट|गिरफ्तार|" + _W("अटक") + r"|अटकेत|अटकेल|एफआईआर|एफआयआर|केस दर्ज|गुन्हा दाखल|क्रिमिनल|"
                    r"நீதிமன்ற|கோர்ட்|கைது|வழக்கு|வாரண்ட்|எஃப்ஐஆர்"),
 ]
 

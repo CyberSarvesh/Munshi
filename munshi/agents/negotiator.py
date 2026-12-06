@@ -31,7 +31,7 @@ INTENT_LABELS = {
 _HARDSHIP_ROMAN = (
     r"tabiyat|bimaar|beemar|hospital|aspatal|operation|\bicu\b|accident|guzar|nidhan|dehant|dehaant|"
     r"passed away|death|expired|\bsick\b|\bill\b|illness|funeral|shok|"
-    r"aag lag|jal gaya|\bbaadh\b|\bflood|\bfire\b|caught fire|"
+    r"aag lag|jal gaya|\bbaadh\b|\bflood(?:ed|s)?\b(?!\s+of\b)|caught fire|on fire|fire (?:in|at) (?:the |my |our )?(?:shop|godown|store|warehouse)|"
     r"\b(?:pati|patni|biwi|wife|husband|papa|mummy|maa|pitaji)\s+ke\s+(?:jaane|guzar|nidhan)|"
     r"ghar chalana|ghar chalane|thap ho"
 )
@@ -39,7 +39,8 @@ _HARDSHIP_INDIC = (
     # Hindi / Marathi (Devanagari): death, illness, hospital, sorrow, fire, flood
     # (not the bare stems गुजर and पूर: they also begin Gujarat and पूरा, "complete")
     "देहांत|देहान्त|निधन|मृत्यू|मृत्यु|गुजर गए|गुजर गये|गुजर गई|बीमार|बीमारी|आजारी|आजार|अस्पताल|दवाखान|रुग्णालय|"
-    "दुःख|दुख|आग लग|आग लाग|पूर आ|बाढ़|बाढ|"
+    # sorrow only as a phrase: a bare दुख/दुःख also means "sorry" in "दुख है कि देर हुई" (an apology, not grief)
+    "दुःखद|दुखद|दुख की घड़ी|दुःख की घड़ी|दुःखाचा|दुख का पहाड़|आग लग|आग लाग|पूर आ|बाढ़|बाढ|"
     # Tamil: hospital, died, illness, flood, fire
     "மருத்துவமனை|இறந்|இறப்பு|காலமா|நோய்|உடல்நிலை|உடல் நிலை|வெள்ளம்|வெள்ளத்|தீ விபத்து|தீப்பிடி"   # not வெள்ள alone: it begins வெள்ளிக்கிழமை, Friday
 )
@@ -62,10 +63,37 @@ PAST_RE = re.compile(
     re.I)
 
 
+# An order is goods plus a request: "bhej do", "chahiye", "send". It outranks a promise in the same message
+# ("agle hafte payment kar dunga, abhi 30 bag aur bhej do"), because the Credit Gate has to decide on the order.
+# Not an order: a complaint about goods (the request is then "send what was missing"), or a request for a
+# document ("bill bhej do").
+ORDER_WORD_RE = re.compile(
+    r"\b(?:maal|stock|order|udhaar|udhar|aur|carton|cartons|bori|bag|bags|dibbe|dabbe|boxes|kg|goods|credit)\b"
+    r"|माल|ऑर्डर|उधार|उधारी|डिब्बे|डब्बे|बोरी|गोणी|पोती|सामान|சரக்கு|பொருள்|பெட்டி|மூட்டை|கடன",
+    re.I)
+REQUEST_RE = re.compile(
+    r"\b(?:bhej\s+(?:do|dena|dijiye|dijiyega)|bhijwa\s+(?:do|dena)|pahu(?:n)?cha\s+do|chahiye|chahie|chaiye|"
+    r"send|dispatch|need|deliver)\b"
+    r"|पाठवा|पाठवून\s+द्या|भेज\s+(?:दो|दीजिए|दीजिये)|भिजवा|चाहिए|चाहिये|हवी|हवे|पाहिजे|"
+    r"அனுப்புங்கள்|அனுப்ப\s*முடியுமா|வேண்டும்",
+    re.I)
+NOT_AN_ORDER_RE = re.compile(
+    r"\b(?:kam\s+aaya|nahi\s+aaya|nahin\s+aaya|kharab|galat|short|damage[d]?|toot|adhuri|wapas|return|credit\s+note|"
+    r"wrong|only\s+received|bill|statement|challan|invoice|receipt|screenshot|hisaab\s+bhej)\b"
+    r"|नहीं\s+आया|कम\s+आया|खराब|गलत|चुकीचे|आला\s+नाही|आले\s+नाही|बिल\s+भेज|बिल\s+पाठवा|குறைவ|தவறு|பில்",
+    re.I)
+
+
+def is_order(text: str) -> bool:
+    return bool(ORDER_WORD_RE.search(text) and REQUEST_RE.search(text) and not NOT_AN_ORDER_RE.search(text))
+
+
 def classify_scored(text: str) -> tuple[Intent, float]:
-    """(intent, model score). The safety rules answer with score 1.0; they never ask the model."""
+    """(intent, model score). The safety and order rules answer with score 1.0; they never ask the model."""
     if HARDSHIP_RE.search(text):
         return Intent.HARDSHIP, 1.0
+    if is_order(text):
+        return Intent.NEW_ORDER, 1.0
     labels = dict(INTENT_LABELS)
     if FUTURE_RE.search(text) and not PAST_RE.search(text):
         labels.pop(Intent.PAID_CLAIM.value)

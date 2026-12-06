@@ -34,6 +34,23 @@ def test_scripts_match_their_language_tag():
             assert not has("\u0900", "\u097f") and not has("\u0b80", "\u0bff"), text
 
 
+HOLDOUT = ev.DATA.with_name("replies_holdout.csv")
+
+
+def test_holdout_is_a_separate_balanced_set_with_no_overlap():
+    ho, dev = ev.load(HOLDOUT), ev.load()
+    assert 40 <= len(ho) <= 60
+    assert {r[1] for r in ho} == set(ev.INTENTS) and all(n >= 6 for n in Counter(r[1] for r in ho).values())
+    assert {r[2] for r in ho} >= {"hinglish", "hi", "mr", "ta", "en"}
+    assert not {r[0] for r in ho} & {r[0] for r in dev}                 # nothing is in both files
+    assert len({r[0] for r in ho}) == len(ho)
+
+
+def test_holdout_runs_offline_through_the_same_code():
+    r = ev.evaluate(ev.load(HOLDOUT))
+    assert r["rows"] == len(ev.load(HOLDOUT)) and r["sie"] is None and 0 <= r["offline"]["accuracy"] <= 1
+
+
 def test_the_confusion_table_shows_an_other_column():
     m = ev.metrics(["dispute", "excuse"], ["other", "excuse"])
     assert m["confusion"]["dispute"] == {"other": 1}
