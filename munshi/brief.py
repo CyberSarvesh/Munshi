@@ -19,6 +19,8 @@ class Brief:
     day: date
     paid: list[tuple[str, float]] = field(default_factory=list)
     promised_today: list[tuple[str, float | None]] = field(default_factory=list)
+    kept: list[tuple[str, float | None]] = field(default_factory=list)      # closed since last brief
+    broken: list[tuple[str, float | None]] = field(default_factory=list)
     chase: list[Decision] = field(default_factory=list)       # numbered 1..n
     owner_only: list[Decision] = field(default_factory=list)  # pause / escalate / formal
     total_outstanding: float = 0.0
@@ -26,9 +28,12 @@ class Brief:
 
 
 def build(day: date, debtors: list[Debtor], invoices: list[Invoice], promises: list[Promise],
-          payments: list[Payment], decisions: list[Decision]) -> Brief:
+          payments: list[Payment], decisions: list[Decision],
+          closed: list[Promise] | None = None) -> Brief:
     names = {d.id: d.name for d in debtors}
     b = Brief(day)
+    for p in closed or []:
+        (b.kept if p.kept else b.broken).append((names.get(p.debtor_id, p.debtor_id), p.amount))
     b.paid = [(names.get(p.matched_debtor, p.payer_text), p.amount)
               for p in payments if p.received_on == day]
     b.total_outstanding = sum(i.outstanding for i in invoices if i.outstanding > 0)
@@ -57,6 +62,12 @@ def render(b: Brief, debtors: list[Debtor]) -> str:
     L = [f"*Aaj ka Hisaab* - {b.day:%d %b %Y}", ""]
     L.append("*Aaj paisa aaya:*")
     L += [f"  {n}: Rs {inr(a)}" for n, a in b.paid] or ["  Kuch nahi"]
+    if b.kept:
+        L += ["", "*Vaada nibhaya:*"]
+        L += [f"  {n}" + (f": Rs {inr(a)}" if a else "") for n, a in b.kept]
+    if b.broken:
+        L += ["", "*Vaada toota:*"]
+        L += [f"  {n}" + (f": Rs {inr(a)}" if a else "") for n, a in b.broken]
     if b.promised_today:
         L += ["", "*Aaj ka vaada:*"]
         L += [f"  {n}" + (f": Rs {inr(a)}" if a else "") for n, a in b.promised_today]

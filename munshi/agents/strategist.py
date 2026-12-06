@@ -17,11 +17,13 @@ HARDSHIP_WORDS = ("lost", "father", "husband", "death", "illness", "hospital",
                   "gently", "struggling", "tabiyat")
 FORMAL_MIN_DAYS = 45          # MSMED Act: 45 days after acceptance
 FORMAL_MIN_AMOUNT = 25_000
+SILENCE_DAYS = 5              # no reply this long after our last message
 
 
 def decide(debtor: Debtor, invoices: list[Invoice], promises: list[Promise],
            today: date, memory: RelationshipMemory | None = None,
-           msmed_eligible: bool = True) -> Decision:
+           msmed_eligible: bool = True, silent_days: int | None = None,
+           formal_sent_on: date | None = None) -> Decision:
     open_inv = [i for i in invoices if i.debtor_id == debtor.id and i.outstanding > 0]
     mine = [p for p in promises if p.debtor_id == debtor.id]
     prs = reliability_score(mine)
@@ -51,6 +53,11 @@ def decide(debtor: Debtor, invoices: list[Invoice], promises: list[Promise],
 
     # 2. Ghosting: the owner decides. Checked before hardship because a silent debtor
     #    with a hardship hint still needs a person, not a message. Nothing is sent either way.
+    if silent_days is not None and silent_days >= SILENCE_DAYS:
+        ev.append(f"No reply for {silent_days} days since our last message")
+        return Decision(debtor.id, Tone.ESCALATE,
+                        f"{debtor.name} has gone quiet for {silent_days} days after our message. "
+                        "Another reminder won't help; a personal call might.", ev)
     if "up calls" in text or "not responding" in text:
         return Decision(debtor.id, Tone.ESCALATE,
                         f"{debtor.name} is not responding on Rs {inr(total)}. Owner should decide.", ev)
@@ -62,6 +69,11 @@ def decide(debtor: Debtor, invoices: list[Invoice], promises: list[Promise],
 
     # 4. Repeat promise-breaker, long overdue: formal rung (owner must send).
     if msmed_eligible and prs < 0.4 and days_over >= FORMAL_MIN_DAYS and total >= FORMAL_MIN_AMOUNT:
+        if formal_sent_on:                    # a legal notice goes once; repeating it is pressure, not process
+            ev.append(f"Formal notice already sent on {formal_sent_on:%d %b}")
+            return Decision(debtor.id, Tone.FIRM,
+                            f"Formal notice already sent on {formal_sent_on:%d %b}. A firm follow-up, "
+                            "not a second notice; next legal step is the owner's call.", ev)
         return Decision(debtor.id, Tone.FORMAL,
                         f"Broke most promises (score {prs:.2f}) and {days_over} days overdue. "
                         "MSMED Act notice is possible; only the owner can send it.", ev)
