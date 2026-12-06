@@ -17,15 +17,18 @@ from pathlib import Path
 from .. import events, sie
 from .. import mock_data as m
 from ..agents import credit_gate, guardian, negotiator, reader
+from ..agents.strategist import SILENCE_DAYS
 from ..memory import RelationshipMemory
 from ..pipeline import Pipeline
-from ..promises import parse_amount
+from ..promises import parse_amount, reliability_score
 from ..schemas import Decision, Intent, Invoice, Tone
 
 SAMPLES = Path(__file__).resolve().parents[2] / "samples"
 KHATA = SAMPLES / "khata_page.png"           # handwritten-style page whose lines match the demo ledger
 BUSINESS = "Gupta Agencies"
 OWNER = "Rajesh Gupta"
+# What happens while the owner is busy for a week (day offset -> bank SMS). Everything else is Munshi's own reasoning.
+WEEK_SMS = {2: ["UPI/CR/556677/K IYER/SBI Rs 15000.00 credited on 07-12-2026"]}
 TONE_EMOJI = {Tone.WARM: "🟢", Tone.FIRM: "🟠", Tone.PLAN: "🔵", Tone.FORMAL: "🔒",
               Tone.PAUSE: "⏸️", Tone.ESCALATE: "📞"}
 VIOLATION_TEXT = {
@@ -78,8 +81,11 @@ class DemoSession:
     def _say(self, text: str, who: str = "munshi", **extra) -> None:
         self.owner_chat.append({"who": who, "text": text, "time": self._clock(), **extra})
 
-    def _to_debtor(self, did: str, text: str, who: str = "business") -> None:
+    def _to_debtor(self, did: str, text: str, who: str = "business", tone: Tone | None = None,
+                   expect_reply: bool = True) -> None:
         self.debtor_chats[did].append({"who": who, "text": text, "time": self._clock()})
+        if who == "business" and expect_reply:       # a thank-you starts no silence clock
+            self.pipe.record_sent(did, self.day, tone)
 
     def _t(self, line: str) -> None:
         self.trace.append(line)
@@ -185,7 +191,7 @@ class DemoSession:
         self._t(f"guardian -> {'ok' if res.ok else res.violations}")
         if not res.ok:
             return self._blocked(d, res.violations)
-        self._to_debtor(did, d.draft)
+        self._to_debtor(did, d.draft, tone=d.tone)
         self.status[did] = "sent"
         self.focus = None
         self._say(f"✅ Sent to {deb.name}.")
@@ -229,7 +235,7 @@ class DemoSession:
             self._t(f"guardian -> formal, owner_approved, {'ok' if res.ok else res.violations}")
             if not res.ok:
                 return self._blocked(d, res.violations)
-            self._to_debtor(d.debtor_id, d.draft)
+            self._to_debtor(d.debtor_id, d.draft, tone=Tone.FORMAL)
             self.status[d.debtor_id] = "sent"
             self.focus = None
             return self._say(f"✅ Formal notice {deb.name} ko bhej diya. Yeh aapki approval se gaya hai.")
@@ -364,10 +370,7 @@ class DemoSession:
         deb = self._deb(pay.matched_debtor)
         closed = [i.id for i in self.invoices if before.get(i.id, 0) > 0 and i.outstanding == 0]
         left = sum(i.outstanding for i in self.invoices if i.debtor_id == deb.id)
-        kept = False
-        for pr in self.promises:
-            if pr.debtor_id == deb.id and pr.kept is None:
-                pr.kept = kept = True
+        kept = any(p.kept and p.debtor_id == deb.id for p in self.pipe.close_promises(self.day))
         if left == 0:
             self.status[deb.id] = "settled"
         self._t(f"reconciler -> {pay.payer_text} => {deb.name} conf={pay.match_confidence}")
@@ -377,6 +380,61 @@ class DemoSession:
         self._say(f"💰 **Paisa aaya!** ₹{inr(pay.amount)} from *{pay.payer_text}* -> matched to **{deb.name}**"
                   f"{' (' + ', '.join(closed) + ')' if closed else ''} · confidence {pay.match_confidence:.2f}\n"
                   f"{'✔️ Invoice closed. ' if closed else ''}{promise}{tail}")
+
+    # ------------------------------------------------------------ a week on autopilot
+    def fast_forward(self, days: int = 7) -> None:
+        """Run Munshi day by day while the owner is busy. It may only close loops and say thank you;
+        every chase still waits for the owner in the next morning's brief."""
+        start, log = self.day, []
+        for k in range(1, days + 1):
+            self.day = start + timedelta(days=k)
+            self.minutes = 10 * 60 + k
+            before = {d.id: reliability_score([p for p in self.promises if p.debtor_id == d.id]) for d in self.debtors}
+            paid_today = []
+            for raw in WEEK_SMS.get(k, []):
+                pay = self.pipe.ingest_sms(raw, self.day)
+                if pay and pay.matched_debtor:
+                    paid_today.append(pay)
+                    deb = self._deb(pay.matched_debtor)
+                    self._t(f"reconciler -> {pay.payer_text} => {deb.name} conf={pay.match_confidence}")
+                    log.append((self.day, f"💰 ₹{inr(pay.amount)} from *{pay.payer_text}* -> **{deb.name}**"))
+                    if not sum(i.outstanding for i in self.invoices if i.debtor_id == deb.id):
+                        self.status[deb.id] = "settled"
+            for p in self.pipe.close_promises(self.day):
+                deb = self._deb(p.debtor_id)
+                now = reliability_score([q for q in self.promises if q.debtor_id == p.debtor_id])
+                self._t(f"ledger -> {deb.name}: promise {'kept' if p.kept else 'broken'}, score {before[deb.id]:.2f} => {now:.2f}")
+                log.append((self.day, f"{'🤝' if p.kept else '💔'} {deb.name.split()[0]} ji ne {p.due_on:%d %b} ka vaada "
+                                      f"{'**nibhaya**' if p.kept else '**toda**'} · reliability "
+                                      + (f"{now:.2f}" if now == before[deb.id] else f"{before[deb.id]:.2f} → {now:.2f}")))
+            for pay in paid_today:
+                deb = self._deb(pay.matched_debtor)
+                left = sum(i.outstanding for i in self.invoices if i.debtor_id == deb.id)
+                msg = (f"{deb.name.split()[0]} ji, ₹{inr(pay.amount)} mil gaye 🙏 Dhanyavaad! "
+                       + (f"Baaki ₹{inr(left)} aaram se. " if left else "Hisaab clear. ") + f"-- {BUSINESS}")
+                res = guardian.check(msg, Tone.WARM)
+                self._t(f"guardian -> {'ok' if res.ok else res.violations}")
+                if res.ok:
+                    self._to_debtor(deb.id, msg, tone=Tone.WARM, expect_reply=False)
+                    log.append((self.day, f"🙏 Thank-you bheja {deb.name.split()[0]} ji ko (aapne thank-you ki permission di hai)"))
+            for d in self.debtors:
+                if self.pipe.silent_days(d.id, self.day) == SILENCE_DAYS and \
+                        sum(i.outstanding for i in self.invoices if i.debtor_id == d.id):
+                    self._t(f"strategist -> {d.id} silent {SILENCE_DAYS} days, hand to owner")
+                    log.append((self.day, f"🤐 {d.name}: {SILENCE_DAYS} din se jawab nahi. Ek aur reminder **nahi** -- "
+                                          "yeh aapka call hai."))
+            if k == days:
+                for did, dec in self.decs.items():
+                    if dec.tone == Tone.PAUSE and "hardship" in dec.reason.lower():
+                        log.append((self.day, f"🕊️ {self._deb(did).name} ko ek hafta ho gaya. Ek call kar lijiye? "
+                                              "Main ab bhi kuch nahi bhejunga."))
+        self.minutes = 8 * 60
+        body = "\n".join(f"**{d:%d %b}** · {t}" for d, t in log) or "Shaant hafta. Kuch naya nahi hua."
+        self._say(f"📅 **Ek hafta baad** -- {start + timedelta(days=1):%d}–{self.day:%d %b}. Aap dukaan sambhal rahe the, "
+                  f"maine hisaab:\n{body}\n\nBina aapki approval sirf thank-you gaya. Har message Guardian se check hua.")
+        self._t(f"autopilot -> {days} days, {len(log)} events")
+        self.focus = None
+        self._morning()
 
     # ------------------------------------------------------------ state for the UI
     def state(self) -> dict:
@@ -388,7 +446,7 @@ class DemoSession:
                          "owed": owed, "tone": dec.tone.value if dec else "-",
                          "status": self.status.get(d.id, "")})
         from .. import sie
-        return {"sie": sie.mode(), "owner": OWNER, "business": BUSINESS, "owner_chat": self.owner_chat,
+        return {"sie": sie.mode(), "day": f"{self.day:%a %d %b}", "owner": OWNER, "business": BUSINESS, "owner_chat": self.owner_chat,
                 "debtor_chats": self.debtor_chats, "debtors": rows, "trace": self.trace[-40:], "trace_n": len(self.trace),
                 "total_owed": sum(i.outstanding for i in self.invoices),
                 "replies": [{"debtor_id": a, "text": b} for a, b, _ in m.REPLIES]}

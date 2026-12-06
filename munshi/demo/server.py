@@ -22,10 +22,12 @@ def _gym_worker() -> None:
     GYM["state"] = "running"
     try:
         with events.muted():                                 # keep the live event stream for the demo
-            r = gym.run()
+            both = gym.compare()
+        r = both["munshi"]
         GYM.update(state="done", summary=r.summary(), recovery=r.recovery_rate, days_to_cash=r.days_to_cash,
                    relationship=r.relationship_score, intent=r.intent_accuracy,
-                   recon=r.reconciliation_accuracy, violations=r.guardian_violations, personas=r.per_persona)
+                   recon=r.reconciliation_accuracy, violations=r.guardian_violations, personas=r.per_persona,
+                   sent=r.messages_sent, sensitive=r.sensitive_contacts, baseline=both["reminder_bot"].as_dict())
     except Exception as e:                                   # keep the demo alive
         GYM.update(state="error", error=str(e)[:200])
 
@@ -117,6 +119,8 @@ class Handler(BaseHTTPRequestHandler):
                     SESSION.khata_photo()
                 elif self.path == "/api/khata/read":
                     SESSION.khata_read()
+                elif self.path == "/api/week":
+                    SESSION.fast_forward()
                 elif self.path == "/api/sms":
                     SESSION.sms(str(data.get("text", "")))
                 else:

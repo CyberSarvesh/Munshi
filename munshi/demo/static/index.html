@@ -107,6 +107,22 @@ main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 370px;gap:18
 .b.k-care .tag{background:rgba(155,120,255,.16);color:#c3b0ff}
 .b.k-why .tag{background:rgba(245,165,36,.14);color:var(--gold)}
 .b.k-brief .tag{background:rgba(245,165,36,.14);color:var(--gold)}
+.b.k-week .tag{background:rgba(90,169,255,.14);color:var(--blue)}
+.flip{position:fixed;inset:0;z-index:40;display:grid;place-items:center;background:rgba(6,8,12,.55);backdrop-filter:blur(4px);animation:fadeup .25s both}
+.flip[hidden]{display:none}
+.flip .cal{width:210px;border-radius:18px;overflow:hidden;background:#f6f1e7;color:#241400;text-align:center;box-shadow:0 30px 80px rgba(0,0,0,.55)}
+.flip .cal .mo{background:var(--gold);font:700 15px var(--sans);letter-spacing:.2em;padding:8px 0;text-transform:uppercase}
+.flip .cal .d{font:600 92px/1.1 var(--serif);font-variant-numeric:tabular-nums;padding:6px 0 0}
+.flip .cal .wd{font:500 15px var(--sans);color:#6b5426;padding-bottom:14px}
+.flip .cal .d.tick{animation:tick .22s ease}
+@keyframes tick{from{transform:translateY(-14px);opacity:.2}to{transform:none;opacity:1}}
+.flip .cap{margin-top:16px;color:var(--dim);font-size:14px;text-align:center}
+.vs{margin-top:10px;border:1px solid var(--line);border-radius:10px;overflow:hidden;font-size:11.5px}
+.vs .r{display:grid;grid-template-columns:1fr 64px 64px;gap:6px;padding:5px 9px;border-top:1px solid var(--line);color:var(--dim)}
+.vs .r:first-child{border-top:0;background:#0f141b;color:var(--faint);font-size:10.5px;text-transform:uppercase;letter-spacing:.06em}
+.vs .r span:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}
+.vs .me{color:var(--ok);font-weight:600}.vs .bot{color:#ff8d8d}
+.fin .vs{font-size:13.5px}.fin .vs .r{grid-template-columns:1fr 110px 110px;padding:7px 12px}
 .b.new{animation:pop .38s cubic-bezier(.2,.9,.3,1.25) both}
 .b.k-blocked.new{animation:pop .38s cubic-bezier(.2,.9,.3,1.25) both,shake .5s .4s}
 @keyframes pop{from{opacity:0;transform:translateY(10px) scale(.96)}to{opacity:1;transform:none}}
@@ -197,7 +213,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 370px;gap:18
 
 .finale{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:rgba(6,8,12,.62);backdrop-filter:blur(6px);animation:fadeup .35s both}
 .finale[hidden]{display:none}
-.fin{width:min(760px,92vw);background:linear-gradient(180deg,#171d27,#10151c);border:1px solid var(--line2);border-radius:20px;padding:26px 30px;box-shadow:0 30px 90px rgba(0,0,0,.6)}
+.fin{width:min(760px,92vw);max-height:94vh;overflow:auto;background:linear-gradient(180deg,#171d27,#10151c);border:1px solid var(--line2);border-radius:20px;padding:26px 30px;box-shadow:0 30px 90px rgba(0,0,0,.6)}
 .fin .eyebrow{font:600 11px var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--gold)}
 .fin h2{margin:6px 0 4px;font:600 30px/1.15 var(--serif)}
 .fin>p{margin:0 0 18px;color:var(--dim);font-size:15px}
@@ -267,9 +283,10 @@ main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 370px;gap:18
   </aside>
  </main>
 </div>
+<div class="flip" id="flip" hidden><div><div class="cal"><div class="mo">December</div><div class="d" id="flipD">5</div><div class="wd" id="flipW">Saturday</div></div><div class="cap">The owner runs the shop. Munshi keeps watch.</div></div></div>
 <div class="finale" id="finale" hidden><div class="fin"><button class="close" id="finClose">Esc ✕</button>
  <div class="eyebrow">Debtor Gym · 30-day simulation</div><h2>Measured, not vibes.</h2>
- <p>Six debtor personas with hidden ground truth. Every change to Munshi is scored here before it ships.</p>
+ <p>Six debtor personas with hidden ground truth, the same 30 days for Munshi and for a plain reminder bot. Every change to Munshi is scored here before it ships.</p>
  <div id="finGym"></div></div></div>
 <script>
 "use strict";
@@ -296,6 +313,7 @@ function body(text){
 }
 function kind(t){
   if(t.startsWith("📖"))return["reader","Reader · khata photo"];
+  if(t.startsWith("📅"))return["week","Autopilot · a week with no taps"];
   if(t.includes("🛑"))return["blocked","Guardian · blocked"];
   if(t.includes("Paisa aaya"))return["money","Reconciler · payment matched"];
   if(t.includes("🚦"))return["gate","Credit Gate"];
@@ -345,7 +363,7 @@ let renderQ=Promise.resolve();
 function render(){renderQ=renderQ.then(doRender).catch(e=>console.error(e));return renderQ}
 async function doRender(){
   if(!S)return;
-  $("clock1").textContent=$("clock2").textContent=(S.owner_chat.at(-1)?.time||"8:00 AM").replace(/ [AP]M/,"");
+  $("clock1").textContent=$("clock2").textContent=(S.day?S.day.replace(/^\w+ /,"").replace(/^0/,"")+" · ":"")+(S.owner_chat.at(-1)?.time||"8:00 AM").replace(/ [AP]M/,"");
   // SIE badge
   const sie=$("sie");sie.className="pill "+(S.sie==="live"?"live":S.sie==="fallback"?"fallback":"");
   sie.innerHTML="<i></i>"+(S.sie==="live"?"SIE live":S.sie==="fallback"?"SIE unreachable · local fallback":"SIE offline · local fallback");
@@ -437,7 +455,7 @@ const AGENTS=[
  ["grd","🛡️","Guardian","Checks every draft"],
  ["gate","🚦","Credit Gate","History before new credit"],
 ];
-const PREFIX={reader:"read",intent:"neg",action:"neg",ledger:"prom",reconciler:"rec",strategist:"str",brief:"str",guardian:"grd",credit_gate:"gate"};
+const PREFIX={autopilot:"str",reader:"read",intent:"neg",action:"neg",ledger:"prom",reconciler:"rec",strategist:"str",brief:"str",guardian:"grd",credit_gate:"gate"};
 const NAME={read:"Reader",neg:"Negotiator",prom:"Promise Ledger",rec:"Reconciler",str:"Strategist",grd:"Guardian",gate:"Credit Gate"};
 $("agents").innerHTML=AGENTS.map(([id,ic,n,s])=>`<div class="ag" id="ag-${id}"><div class="ic">${ic}</div><div><b>${n}</b><small>${s}</small></div></div>`).join("");
 const agTimers={};
@@ -503,6 +521,11 @@ function renderGym(){
    <div class="tile"><div class="v">${g.relationship.toFixed(2)}</div><div class="k">relationship score</div></div>
    <div class="tile"><div class="v">${pct(g.intent)}</div><div class="k">intent accuracy</div></div>
    <div class="tile"><div class="v">${pct(g.recon)}</div><div class="k">SMS reconciliation</div></div></div>
+   ${g.baseline?(()=>{const b=g.baseline;return `<div class="vs"><div class="r"><span>Same personas, 30 days</span><span>Munshi</span><span>Reminder bot</span></div>
+    <div class="r"><span>Money recovered</span><span class="me">${pct(g.recovery)}</span><span>${pct(b.recovery)}</span></div>
+    <div class="r"><span>Messages sent</span><span class="me">${g.sent}</span><span class="bot">${b.sent}</span></div>
+    <div class="r"><span>…to someone grieving or disputing</span><span class="me">${g.sensitive}</span><span class="bot">${b.sensitive}</span></div>
+    <div class="r"><span>Relationship score</span><span class="me">${g.relationship.toFixed(2)}</span><span class="bot">${b.relationship.toFixed(2)}</span></div></div>`})():""}
    <div class="pers">${Object.entries(g.personas||{}).map(([id,p])=>{const tot=START[id]||owedOf(id)||1;return `<div class="per" title="${p.nudges} nudges · sentiment ${p.sentiment.toFixed(2)}"><span>${PERSONA[p.kind]||p.kind}</span><span class="pb"><i style="width:${Math.min(100,p.paid/tot*100)}%"></i></span><span>${p.paid?inr(p.paid):p.nudges?"–":"left alone"}</span></div>`}).join("")}</div>
    <div class="fine">Scripted debtor personas with hidden ground truth; owner simulated. The disputer, ghost and hardship case are <i>meant</i> to get no pressure.</div>`;
 }
@@ -544,8 +567,13 @@ const STEPS=[
  ["2:30","Guardian","The owner, angry, tries to add a police threat. Munshi <b>refuses</b>: threats break the relationship and carry legal risk.",async()=>{focusPhone("ownerPhone");await owner('2 -- likh do "paisa do warna police mein complaint karenge"')}],
  ["2:40","A better message","The owner says <b>haan</b>. Munshi writes a firm but respectful version that cites Sharma ji's own broken promise, and it goes out.",async()=>{cur="d2";focusPhone("debtorPhone");await owner("haan");await sleep(fast?0:900);await owner("1")}],
  ["2:50","Knowing when to stay quiet","Meena lost her husband in October. Munshi sends <b>nothing</b> and suggests a personal call.",async()=>{cur="d6";focusPhone("debtorPhone");await owner("why meena")}],
- ["3:00","Measured, not vibes","The <b>Debtor Gym</b> scores every change against six debtor personas: recovery, days to cash, relationship, and <b>zero Guardian violations</b>.",async()=>{focusPhone(null);if(!fast)showFinale()}],
+ ["3:00","A week later","The owner spends a week running the shop. Munshi keeps working on its own: it <b>closes promises</b> when money lands, notices <b>silence</b>, and the only thing it sends without asking is a <b>thank-you</b>.",async()=>{cur="d5";focusPhone("ownerPhone");if(!fast)await flipWeek();await api("/api/week",{},0,()=>{$("flip").hidden=true});
+   const w=[...$("owner").querySelectorAll(".k-week")].pop();if(w)w.scrollIntoView({block:"start",behavior:fast?"auto":"smooth"})}],
+ ["3:15","Measured, not vibes","The <b>Debtor Gym</b> scores every change against six debtor personas: recovery, days to cash, relationship, and <b>zero Guardian violations</b>.",async()=>{focusPhone(null);if(!fast)showFinale()}],
 ];
+async function flipWeek(){const f=$("flip"),D=$("flipD"),W=$("flipW"),WD=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+  f.hidden=false;for(let d=5;d<=12;d++){D.textContent=d;W.textContent=WD[(d+1)%7];D.classList.remove("tick");void D.offsetWidth;D.classList.add("tick");await sleep(d===5?500:230)}
+  await sleep(350)}
 function showFinale(){$("finGym").innerHTML=$("gym").innerHTML;$("finale").hidden=false}
 function hideFinale(){$("finale").hidden=true}
 $("finClose").onclick=hideFinale;$("finale").onclick=e=>{if(e.target.id==="finale")hideFinale()};
