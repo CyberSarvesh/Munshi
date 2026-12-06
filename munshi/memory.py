@@ -28,6 +28,13 @@ class RelationshipMemory:
         vec = sie.embed([text])[0]
         self.items.append(MemoryItem(debtor_id, text, kind, vec))
 
+    def add_many(self, entries: list[tuple[str, str, str]]) -> None:
+        """Bulk add (debtor_id, text, kind) with one encode call instead of one per note."""
+        if not entries:
+            return
+        vecs = sie.embed([t for _, t, _ in entries])
+        self.items += [MemoryItem(d, t, k, v) for (d, t, k), v in zip(entries, vecs)]
+
     def recall(self, debtor_id: str, query: str, k: int = 4) -> list[str]:
         pool = [m for m in self.items if m.debtor_id == debtor_id]
         if not pool:
