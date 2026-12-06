@@ -274,3 +274,19 @@ Write held-out examples (R9) before tuning.
 - One real run with an LLM key (drafts, and `--llm-personas`).
 - One real Twilio sandbox run from a phone.
 - Real customer replies for the test set.
+
+---
+
+# Round 3 review (`23349e8`..`b29da12`)
+
+R9–R11 are done. I re-ran all of these and got the same numbers:
+- `pytest`: 438 passed.
+- The Gym: 0 Guardian violations.
+- The tuned-on set: 88.4% with SIE.
+- The held-out set: 77.1% with SIE.
+
+The README now separates the two sets and says which rules were fitted to which.
+
+**Fixed by Claude:** the order rule read requests for more *time* as orders. "bhai thoda aur time chahiye" has "aur" and "chahiye", so it became `new_order`, and the demo showed "Credit Gate: Sharma ji ko ₹0 aur chahiye". `TIME_ASK_RE` now excludes these, with 5 tests. Neither eval set changed.
+
+**Lesson for next time:** a rule that skips the model needs tests for the common phrases it must *not* catch. The positive examples alone aren't enough.
