@@ -117,7 +117,7 @@ class LLMPersona(Persona):
                   f"Write ONE short WhatsApp reply in {self.language} (Hindi words in Roman letters if Hinglish), "
                   "the way a real person types on a phone. Never say you are an AI. Reply with the message only.")
         user = f"The supplier wrote: {message}\nYour reply must {INTENT_BRIEF[intent]}."
-        out = llm.chat(system, user, temperature=0.9)
+        out = llm.chat(system, user, temperature=0.9, cache=False)   # a fresh answer each time, not a replay
         out = (out or "").strip().strip('"')
         return out[:300] if len(out) >= 3 else None
 
@@ -194,6 +194,8 @@ def _run(days: int = 30, policy: str = "munshi", persona_mode: str = "scripted")
         raise ValueError(f"unknown policy {policy!r}")
     pipe = Pipeline(copy.deepcopy(m.DEBTORS), copy.deepcopy(m.INVOICES),
                     copy.deepcopy(m.PROMISES), "Gym Traders")
+    # The reminder bot cannot read replies, so asking an LLM to word them would only cost money.
+    persona_mode = persona_mode if policy == "munshi" else "scripted"
     personas = {d: make_persona(d, persona_mode) for d in PERSONA_KINDS}
     owed0 = sum(i.outstanding for i in pipe.invoices)
     last_sent: dict[str, int] = {}

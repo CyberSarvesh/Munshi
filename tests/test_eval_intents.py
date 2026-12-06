@@ -34,6 +34,13 @@ def test_scripts_match_their_language_tag():
             assert not has("\u0900", "\u097f") and not has("\u0b80", "\u0bff"), text
 
 
+def test_the_confusion_table_shows_an_other_column():
+    m = ev.metrics(["dispute", "excuse"], ["other", "excuse"])
+    assert m["confusion"]["dispute"] == {"other": 1}
+    assert "other" in ev._table("t", m).splitlines()[-8]       # the header row of the matrix
+    assert m["accuracy"] == 0.5
+
+
 def test_metrics_on_a_tiny_example():
     gold = ["dispute", "dispute", "excuse", "hardship"]
     pred = ["dispute", "excuse", "excuse", "hardship"]

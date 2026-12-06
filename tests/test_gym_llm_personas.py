@@ -10,8 +10,8 @@ def fake_llm(monkeypatch):
     calls = []
     monkeypatch.setattr(llm, "available", lambda: True)
 
-    def chat(system, user, temperature=0.4):
-        calls.append((system, user, temperature))
+    def chat(system, user, temperature=0.4, cache=True):
+        calls.append((system, user, temperature, cache))
         return "Arre bhai, thoda samay do, dekhta hoon"          # a reply no script contains
     monkeypatch.setattr(llm, "chat", chat)
     return calls
@@ -46,9 +46,15 @@ def test_llm_personas_word_the_replies_but_keep_the_hidden_truth(fake_llm):
 def test_the_prompt_does_not_leak_the_hidden_script(fake_llm):
     gym.run(personas="llm")
     assert fake_llm
-    for system, user, temp in fake_llm:
+    for system, user, temp, cache in fake_llm:
         assert "Bhai 10 tareekh ko pakka" not in system + user          # no scripted lines handed over
         assert temp == 0.9
+        assert cache is False                                           # fresh wording each time, not a replay
+
+
+def test_the_reminder_bot_run_never_asks_the_llm(fake_llm):
+    r = gym.run(policy="reminder_bot", personas="llm")
+    assert not fake_llm and r.llm_replies == 0 and r.persona_mode == "scripted"
 
 
 def test_ghost_never_replies_even_with_an_llm(fake_llm):

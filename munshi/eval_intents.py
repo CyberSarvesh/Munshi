@@ -99,11 +99,11 @@ def _table(title: str, r: dict) -> str:
         p = r["per_intent"][k]
         L.append(f"  {k:<17}{p['precision']:>10.0%}{p['recall']:>9.0%}{p['f1']:>7.2f}{p['support']:>5}")
     L += ["", "  by language: " + "  ".join(f"{k} {v:.0%}" for k, v in r.get("by_language", {}).items()), ""]
-    short = {k: k[:5] for k in INTENTS}
+    cols = INTENTS + [Intent.OTHER.value]           # "other" = Munshi could not tell: nothing is acted on
     L.append("  confusion (rows = true intent, columns = what Munshi read)")
-    L.append("  " + " " * 17 + "".join(f"{short[k]:>7}" for k in INTENTS))
+    L.append("  " + " " * 17 + "".join(f"{k[:5]:>7}" for k in cols))
     for g in INTENTS:
-        L.append(f"  {g:<17}" + "".join(f"{r['confusion'][g].get(p, 0) or '.':>7}" for p in INTENTS))
+        L.append(f"  {g:<17}" + "".join(f"{r['confusion'][g].get(p, 0) or '.':>7}" for p in cols))
     return "\n".join(L)
 
 
