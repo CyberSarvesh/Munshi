@@ -89,6 +89,15 @@ def name_similarity(a: str, b: str) -> float:
     return round(0.7 * soft + 0.3 * SequenceMatcher(None, " ".join(ta), " ".join(tb)).ratio(), 4)
 
 
+MODEL_CAP = 0.45     # below the 0.5 cut-off: a model score alone cannot confirm a surname-only match
+
+
+def _shares_a_word(a: str, b: str) -> bool:
+    """True if some word of `a` is (nearly) a word of `b`. Used to spot surname-only look-alikes."""
+    tb = _tokens(b)
+    return any(SequenceMatcher(None, x, y).ratio() >= 0.88 for x in _tokens(a) for y in tb)
+
+
 def _names(d: Debtor) -> list[str]:
     """Everything a bank might call this debtor. Each one is scored on its own, so a long
     profile string cannot dilute a good match on the shop name or a UPI alias."""
@@ -120,14 +129,21 @@ def match(payment: Payment, debtors: list[Debtor], invoices: list[Invoice]) -> P
     for i, n in cands:
         lexical[i] = max(lexical.get(i, 0.0), name_similarity(q, n))
 
+    # A name with a word in common but no real name match (Rajesh Kumar / Ramesh Kumar share "kumar") is the
+    # classic wrong match. The model may like it; the owner is asked instead (see MODEL_CAP).
+    sharing = {i for i, n in cands if _shares_a_word(q, n)}
+
     best, best_score = None, 0.0
     raw = payment.payer_text.strip().upper()
     for i, d in enumerate(debtors):
-        score = max(model.get(i, 0.0), lexical.get(i, 0.0))
         exact = any(abs(inv.outstanding - payment.amount) < 1
                     for inv in invoices if inv.debtor_id == d.id)
         # the bank's payer name is one we have seen from this debtor before: strong evidence
         known = raw in (a.upper() for a in d.upi_aliases)
+        m = model.get(i, 0.0)
+        if i in sharing and lexical.get(i, 0.0) == 0.0 and not (known or exact):
+            m = min(m, MODEL_CAP)
+        score = max(m, lexical.get(i, 0.0))
         s = score + (0.25 if exact else 0.0) + (0.4 if known else 0.0)
         if s > best_score:
             best, best_score = d, s
