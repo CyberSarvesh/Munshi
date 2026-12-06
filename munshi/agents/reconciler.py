@@ -71,7 +71,9 @@ def match(payment: Payment, debtors: list[Debtor], invoices: list[Invoice]) -> P
         d = debtors[shortlist[idx]]
         exact = any(abs(inv.outstanding - payment.amount) < 1
                     for inv in invoices if inv.debtor_id == d.id)
-        s = score + (0.25 if exact else 0.0)
+        # the bank's payer name is one we have seen from this debtor before: strong evidence
+        known = payment.payer_text.strip().upper() in (a.upper() for a in d.upi_aliases)
+        s = score + (0.25 if exact else 0.0) + (0.4 if known else 0.0)
         if s > best_score:
             best, best_score = d, s
     if best:
