@@ -11,6 +11,7 @@ from datetime import date, timedelta
 
 from . import brief as brief_mod
 from .agents import credit_gate, guardian, negotiator, reconciler, strategist
+from .config import settings
 from .memory import RelationshipMemory
 from .promises import parse_amount
 from .schemas import Debtor, Decision, Intent, Invoice, Payment, Promise, Tone
@@ -30,8 +31,11 @@ class ReplyOutcome:
 class Pipeline:
     def __init__(self, debtors: list[Debtor], invoices: list[Invoice],
                  promises: list[Promise], business: str = "Aapki dukaan",
-                 memory: RelationshipMemory | None = None) -> None:
+                 memory: RelationshipMemory | None = None,
+                 msmed_eligible: bool | None = None) -> None:
         self.debtors = debtors
+        # MSMED Act notices only for Udyam-registered micro / small suppliers (MUNSHI_UDYAM_MSE)
+        self.msmed_eligible = settings.udyam_registered_mse if msmed_eligible is None else msmed_eligible
         self.invoices = invoices
         self.promises = promises
         self.business = business
@@ -111,6 +115,7 @@ class Pipeline:
         out: list[Decision] = []
         for d in self.debtors:
             dec = strategist.decide(d, self.invoices, self.promises, day, self.memory,
+                                    msmed_eligible=self.msmed_eligible,
                                     silent_days=self.silent_days(d.id, day),
                                     formal_sent_on=self.formal_sent.get(d.id))
             if not dec.needs_owner_approval:       # nothing owed: say nothing

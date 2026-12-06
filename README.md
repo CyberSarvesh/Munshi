@@ -19,7 +19,7 @@ India's distributors, wholesalers and small manufacturers run on **credit**. Goo
 > *"Sharma ji, woh pichla payment kab tak ho jayega?"*
 > *"Bhai, market bahut slow hai… Diwali ke baad pakka."*
 
-Delayed payments to MSMEs run into **lakhs of crores** every year. But the owner's real dilemma isn't the money alone — it's the **relationship**. Push too hard and a 15-year customer walks. Too soft and you can't pay your own suppliers.
+Payments owed to MSMEs and stuck past their due date are estimated in the **lakhs of crores**. But the owner's real dilemma isn't the money alone — it's the **relationship**. Push too hard and a 15-year customer walks. Too soft and you can't pay your own suppliers.
 
 Existing tools just blast reminders. **Nobody reasons about the relationship.**
 
@@ -29,21 +29,21 @@ Munshi is a team of AI agents that does what a trusted *munshi* (accountant) use
 
 | Agent | What it does |
 |---|---|
-| 📖 **Reader** | Turns khata photos, GST invoices and WhatsApp chat exports into a clean ledger (OCR + zero-shot extraction). |
+| 📖 **Reader** | Turns khata photos, GST invoices and WhatsApp chat exports into ledger entries (SIE OCR, then parsers), checks them against the books, and asks about names it doesn't know. |
 | 🤝 **Promise Ledger** | Turns every *"Friday tak bhej dunga"* into a dated commitment and gives each debtor a **Promise Reliability Score** — how often they actually keep their word. Feeds a 7-day cash forecast. |
 | 🔁 **Reconciler** | Matches incoming UPI / bank SMS credits (`UPI/CR/RAMESH K`) to the right debtor and invoice, so Munshi **never chases someone who already paid**. |
 | 🧠 **Strategist** | Picks a tone per debtor — *warm · firm · instalment plan · pause · escalate* — and shows a **"why" card** citing that debtor's history. |
-| 💬 **Negotiator** | Talks in the debtor's language (Hindi, Hinglish, Marathi, Tamil…), classifies replies (promise · partial · dispute · hardship · excuse · new order) and decides the next move. A dispute pauses chasing on *that amount only*. |
+| 💬 **Negotiator** | Classifies replies with an SIE zero-shot classifier (promise · partial · paid claim · dispute · hardship · excuse · new order) and decides the next move. A dispute pauses chasing on *that amount only*. Drafts are in Hinglish, with Tamil templates for Tamil speakers; more languages are on the roadmap. |
 | 🛡️ **Guardian** | Blocks threatening, shaming or legally risky messages. The final rung — an **MSMED Act 45-day** notice — is drafted only when the supplier qualifies, and only the owner can send it. |
 | 🚦 **Credit Gate** | When a debtor wants more goods on credit, advises *allow / allow up to ₹X / hold* — preventing the next bad debt instead of chasing it. |
 
 ### Owner-in-the-loop, inside WhatsApp
 
-No new app to learn. Every morning the owner gets **"Aaj ka Hisaab"** — who paid, who promised, who to chase, cash expected this week — and approves drafts by replying `1` / `2` / `3`. A web dashboard exists for the demo, but WhatsApp is the real interface.
+No new app to learn. Every morning the owner gets **"Aaj ka Hisaab"** — who paid, who promised, who to chase, cash expected this week — and approves drafts by replying `1` / `2` / `3`. WhatsApp is the intended interface. Today the demo simulates both phones in the browser; nothing is actually sent.
 
 ## What makes it different
 
-- **Relationship memory, not reminder spam.** *"Son Rohit handles payments now"*, *"Always pays after harvest"*, *"Lost his father in March — go gently"* — retrieved and used in every decision.
+- **Relationship memory, not reminder spam.** *"Son Rohit handles payments now"*, *"Always pays after harvest"*, *"Lost her husband in October, go gently"* — retrieved and used in every decision.
 - **Closes the loop on payments.** Reconciliation means no embarrassing reminders after money has arrived.
 - **Prevention, not just recovery.** The Credit Gate stops exposure before it grows.
 - **Grounded in Indian law, used responsibly.** The MSMED Act escalation ladder is a lever, never a threat — and it's always the owner's call.
@@ -51,17 +51,20 @@ No new app to learn. Every morning the owner gets **"Aaj ka Hisaab"** — who pa
 
 ## How it uses Superlinked SIE
 
-SIE runs every small-model task; a frontier LLM only does planning and negotiation.
+Every model call in Munshi today goes to SIE. The Strategist and Guardian are explainable rules, and drafts
+come from templates. An OpenAI-compatible LLM can write the drafts instead when `LLM_API_KEY` is set: that hook
+exists in `llm.py` but has not been tested yet.
 
-| SIE primitive | Munshi capability |
-|---|---|
-| **Extract** (OCR / doc → markdown) | Reading khata photos and invoices |
-| **Extract** (GLiNER zero-shot NER + JSON schema) | Amounts, dates, parties, GSTINs, invoice numbers from messy Hinglish text |
-| **Encode** | Relationship memory; candidate matching of bank-SMS payer names to debtors |
-| **Score** (rerank) | Reranking memories before each decision; reranking reconciliation candidates |
-| **Score** as zero-shot classifier | Reply intent detection — new intents need no retraining |
-| **Extract** (OCR, GLM-OCR) | Khata photos and invoices become text for the Reader |
-| Guardian (rule-based today) | Checks every outgoing draft. An SIE safety model is planned on top |
+| SIE primitive | Model (default) | Munshi capability |
+|---|---|---|
+| **Extract** (OCR) | `zai-org/GLM-OCR` | Khata photos and invoices become text for the Reader |
+| **Encode** | `BAAI/bge-m3` | Relationship memory; shortlisting bank-SMS payer names against debtors |
+| **Score** (rerank) | `Qwen/Qwen3-Reranker-0.6B` | Reranking memories before each decision; reranking reconciliation candidates |
+| **Score** as zero-shot classifier | `Qwen/Qwen3-Reranker-0.6B` | Reply intent detection: new intents need no retraining |
+
+Planned, not yet used by an agent: **Extract** with GLiNER (`urchade/gliner_multi-v2.1`, already wrapped in
+`sie.py`) for amounts, GSTINs and invoice numbers in free text (the Reader uses parsers today), and an SIE
+content-safety model on top of the Guardian's rules.
 
 ## Architecture
 
@@ -90,14 +93,14 @@ More detail in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## Evaluation: the Debtor Gym
 
-A simulator of LLM-played debtor personas — **the honest-but-late**, **the chronic excuser**, **the disputer**, **the ghost**, **the partial payer**, **the genuine hardship case** — each with hidden ground truth.
+A simulator of six scripted debtor personas — **the honest-but-late**, **the chronic excuser**, **the disputer**, **the ghost**, **the partial payer**, **the genuine hardship case** — each with hidden ground truth.
 
 We report:
 
 - **Recovery rate** and **days-to-cash**
-- **Relationship score** (debtor sentiment across the conversation)
-- **Intent-classification accuracy** on a labelled Hinglish reply set
-- **Reconciliation accuracy** on messy bank SMS
+- **Relationship score**: simulated; each persona's sentiment drops with pressure, and drops more when chased during a dispute or a hardship
+- **Intent-classification accuracy** on the personas' Hinglish replies (a small set; a larger labelled set is on the roadmap)
+- **Reconciliation accuracy** on four messy bank-SMS formats
 - **Guardian violations** — target: **0**
 - **Messages sent**, and how many went to someone in a dispute or a hardship
 
@@ -134,20 +137,25 @@ munshi/
 ├── munshi/
 │   ├── schemas.py        # Invoice, Promise, Debtor, Payment, Decision
 │   ├── config.py         # env-driven settings
-│   ├── sie.py            # SIE encode / score / extract wrapper (+ offline fallbacks)
+│   ├── sie.py            # SIE encode / score / extract / OCR wrapper (+ offline fallbacks)
+│   ├── events.py         # in-process event bus behind the demo's live log
 │   ├── promises.py       # Hinglish promise parsing + reliability score
 │   ├── memory.py         # relationship memory (encode → rerank)
-│   ├── llm.py            # planner / negotiator LLM (OpenAI-compatible)
+│   ├── llm.py            # optional draft-writing LLM (OpenAI-compatible; untested)
+│   ├── fmt.py            # Indian digit grouping (₹3,67,000)
 │   ├── mock_data.py      # Hinglish debtors, invoices, promises, SMS
 │   ├── brief.py          # "Aaj ka Hisaab" owner brief
 │   ├── pipeline.py       # wires every agent together
 │   ├── gym.py            # Debtor Gym: personas + metrics (python -m munshi.gym)
+│   ├── demo/             # python -m munshi.demo: server, session, single-page UI
 │   └── agents/
+│       ├── reader.py     # khata / GST invoice / WhatsApp export → ledger entries
 │       ├── reconciler.py # bank SMS → debtor → invoice
 │       ├── negotiator.py # reply intent + multilingual drafts
 │       ├── strategist.py # tone per debtor + "why" card
 │       ├── guardian.py   # blocks threats, shaming, unapproved notices
 │       └── credit_gate.py # allow / allow up to ₹X / hold
+├── samples/              # printed sample khata used by the demo
 ├── tests/
 ├── docs/ARCHITECTURE.md
 ├── requirements.txt
@@ -192,6 +200,7 @@ Without SIE configured, Munshi falls back to lightweight local heuristics so you
 - [x] "Aaj ka Hisaab" brief and end-to-end pipeline
 - [x] WhatsApp-style demo UI (`python -m munshi.demo`, then open http://127.0.0.1:8000). Mock data; nothing is really sent
 - [ ] Real WhatsApp link (Twilio sandbox) and an LLM key for non-template drafts
+- [ ] GLiNER extraction in the Reader; drafts in Hindi and Marathi
 - [x] Debtor Gym + metrics, with a reminder-bot baseline (scripted personas; LLM-played personas still to do)
 - [x] Autopilot between mornings: promises close themselves, silence escalates to the owner, legal notice only once
 

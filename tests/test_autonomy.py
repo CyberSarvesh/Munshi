@@ -79,3 +79,10 @@ def test_demo_week_later_closes_loops_and_only_thanks_on_its_own():
     assert "Dhanyavaad" in new["d5"][0]["text"]
     assert "Aaj ka Hisaab* - 12 Dec" in s.owner_chat[-1]["text"]
     assert s.state()["day"] == "Sat 12 Dec"
+
+
+def test_no_formal_notice_when_supplier_is_not_an_eligible_mse():
+    p = Pipeline(copy.deepcopy(m.DEBTORS), copy.deepcopy(m.INVOICES), copy.deepcopy(m.PROMISES), "T",
+                 msmed_eligible=False)
+    assert all(d.tone != Tone.FORMAL for d in p.decisions(m.TODAY))
+    assert {d.debtor_id: d for d in _pipe().decisions(m.TODAY)}["d2"].tone == Tone.FORMAL
