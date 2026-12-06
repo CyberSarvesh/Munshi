@@ -227,6 +227,21 @@ and the platform sets `PORT`. Run on your own machine and it still binds `127.0.
 `MUNSHI_MAX_SESSIONS` (default 50), `MUNSHI_SESSION_TTL` seconds (default 1800). Without SIE keys the demo still
 runs on local fallbacks, and the badge on the page says so.
 
+### Real WhatsApp (Twilio sandbox, optional)
+
+A judge joins the Twilio sandbox on their own phone, plays a debtor, and the owner's side runs in the browser.
+Messages from the phone reach Munshi; when the owner approves a draft, it also goes to that phone.
+
+1. In `.env`, set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_WHATSAPP_FROM` (the sandbox number) and
+   `MUNSHI_PUBLIC_URL` (your https address). Choose who plays whom with `MUNSHI_WA_PLAYERS=+91...=d1,+91...=d2`,
+   or set `MUNSHI_WA_OPEN_SIGNUP=true` so a phone can type `play ramesh`.
+2. In the Twilio console, set the sandbox's "When a message comes in" URL to `https://<your host>/twilio/inbound` (POST).
+3. Start the demo, then open `/stage` (add `?key=...` if you set `MUNSHI_STAGE_KEY`). That page is the session the phones talk to.
+
+Safety: a request without a valid Twilio signature is refused. Munshi messages only a phone that is a player **and**
+has written to the sandbox number first. It never messages anyone else, whatever the owner types, and there are at most 10 seats.
+Nothing is switched on unless the three `TWILIO_*` values are set.
+
 Without SIE configured, Munshi falls back to lightweight local heuristics so you can explore the code — but the real thing runs on SIE.
 
 ## Status & roadmap
