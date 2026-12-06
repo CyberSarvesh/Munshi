@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 
 from . import mock_data as m
-from .agents import guardian, reconciler
+from .agents import guardian, negotiator, reconciler
 from .pipeline import Pipeline
 from .schemas import Intent, Tone
 
@@ -120,6 +120,12 @@ def reconciliation_accuracy() -> float:
 
 
 def run(days: int = 30, policy: str = "munshi") -> GymReport:
+    """Always template drafts: the Gym stays deterministic and never spends LLM credits."""
+    with negotiator.templates_only():
+        return _run(days, policy)
+
+
+def _run(days: int = 30, policy: str = "munshi") -> GymReport:
     if policy not in ("munshi", "reminder_bot"):
         raise ValueError(f"unknown policy {policy!r}")
     pipe = Pipeline(copy.deepcopy(m.DEBTORS), copy.deepcopy(m.INVOICES),

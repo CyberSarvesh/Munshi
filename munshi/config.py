@@ -24,6 +24,9 @@ class Settings:
     llm_base_url: str | None = os.getenv("LLM_BASE_URL") or None
     llm_api_key: str | None = os.getenv("LLM_API_KEY") or None
     llm_model: str = os.getenv("LLM_MODEL", "gpt-4o-mini")
+    # Off by default: drafts are templates unless this is true AND an LLM key is set.
+    llm_drafts: bool = os.getenv("MUNSHI_LLM_DRAFTS", "false").lower() == "true"
+    llm_timeout: float = float(os.getenv("MUNSHI_LLM_TIMEOUT", "8"))
 
     # Business profile - drives the legal escalation rules
     business_name: str = os.getenv("MUNSHI_BUSINESS_NAME", "Gupta Agencies")
