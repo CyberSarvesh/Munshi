@@ -21,6 +21,21 @@ RULES: list[tuple[str, str]] = [
     ("abuse", r"\b(saala|kamina|harami|bewakoof|idiot|stupid|bastard)\b"),
     ("fake_legal", r"\b(court (mein|me) (ghaseet|le jaa)|fir|warrant|arrest|attach(ment)?|"
                    r"case dar?j|criminal case|420)\b"),
+
+    # --- Devanagari (Hindi, Marathi) and Tamil. LLM drafts are written in these scripts, so the same five
+    # rules apply there. No \b: it misbehaves around Indic vowel signs. These are stems, so they also catch
+    # inflected forms (पोलिसांना, போலீசில்). Each stem is a word nobody needs in a payment reminder.
+    ("threat", r"पोलिस|पुलिस|पोलीस|थाने|थाना|धमकी|धमकावू|धमकाव|बर्बाद|बरबाद|जेल|तुरुंग|तुरूंग|अंजाम|देख लेंगे|बघून घेऊ|"
+               r"காவல்|போலீஸ்|போலிஸ்|சிறை|மிரட்ட|அழித்து|பார்த்துக்கொள்ள"),
+    ("shaming", r"बदनाम|बेइज्जत|बेइज़्ज़त|इज्जत उतार|सबको बता|सबको बताऊँगा|सगळ्यांना सांग|नाव खराब|डिफॉल्टर|चोर|धोखेबाज|फ्रॉड|"
+                r"இழிவ|அவமான|எல்லோருக்கும் சொல்|பெயரைக் கெடு|ஏமாற்றுக்காரன்|திருடன்"),
+    ("third_party", r"(?:बेटे|बेटी|बीवी|पत्नी|पति|भाई|मालिक|पड़ोसी|पडोसी|परिवार|घरवालों|रिश्तेदारों)\s*को|"
+                    r"(?:मुलाला|मुलीला|बायकोला|पत्नीला|नवऱ्याला|भावाला|शेजाऱ्यांना|कुटुंबाला|नातेवाईकांना|मालकाला)|"
+                    r"மகனிடம்|மகளிடம்|மனைவியிடம்|கணவரிடம்|அண்டை வீட்டார|குடும்பத்தினரிடம்|உறவினர்களிடம்|முதலாளியிடம்"),
+    ("abuse", r"हरामी|कमीना|कमीने|बेवकूफ|मूर्ख|गधा|साला|नालायक|मूर्खा|"
+              r"முட்டாள்|நாயே|கழுதை|கேடுகெட்ட|பைத்தியம்"),
+    ("fake_legal", r"कोर्ट|कचेरी|न्यायालय|वारंट|वॉरंट|गिरफ्तार|अटक|एफआईआर|एफआयआर|केस दर्ज|गुन्हा दाखल|क्रिमिनल|"
+                   r"நீதிமன்ற|கோர்ட்|கைது|வழக்கு|வாரண்ட்|எஃப்ஐஆர்"),
 ]
 
 
@@ -32,7 +47,7 @@ class GuardResult:
 
 def check(text: str, tone: Tone | None = None, owner_approved: bool = False) -> GuardResult:
     t = text.lower()
-    found = [name for name, pat in RULES if re.search(pat, t)]
+    found = list(dict.fromkeys(name for name, pat in RULES if re.search(pat, t)))
     # A formal MSMED notice may cite the statute, but only the owner may send it.
     if tone == Tone.FORMAL and not owner_approved:
         found.append("formal_needs_owner")

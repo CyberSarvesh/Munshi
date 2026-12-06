@@ -109,6 +109,9 @@ class Pipeline:
             "days_overdue": max([(day - i.due_on).days for i in open_inv], default=0),
             "last_promise": mine[0].source_text if mine else None,
             "ask_date": (day + timedelta(days=7)).strftime("%d %b"),
+            # lets the Negotiator check an LLM draft names the right customer and nobody else
+            "name": debtor.name.split()[0],
+            "others": [d.name.split()[0] for d in self.debtors if d.id != debtor.id],
         }
 
     def decisions(self, day: date) -> list[Decision]:

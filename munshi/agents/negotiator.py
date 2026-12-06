@@ -25,18 +25,56 @@ INTENT_LABELS = {
 }
 
 
-# Safety first: grief and illness must never be read as stalling, so these words
-# win over the model. Missing a hardship case is worse than a false alarm.
-HARDSHIP_RE = re.compile(
-    r"tabiyat|bimaar|beemar|hospital|aspatal|operation|icu|accident|guzar|nidhan|"
-    r"passed away|death|expired|sick|\bill\b|illness|funeral|shok", re.I)
+# Safety first: grief, illness and disaster must never be read as stalling, so these words win over the
+# model. Missing a hardship case is worse than a false alarm. Roman words are matched inside words on purpose
+# (guzar -> guzar gaye); Indic words are matched without \b because \b misbehaves around Indic vowel signs.
+_HARDSHIP_ROMAN = (
+    r"tabiyat|bimaar|beemar|hospital|aspatal|operation|\bicu\b|accident|guzar|nidhan|dehant|dehaant|"
+    r"passed away|death|expired|\bsick\b|\bill\b|illness|funeral|shok|"
+    r"aag lag|jal gaya|\bbaadh\b|\bflood|\bfire\b|caught fire|"
+    r"\b(?:pati|patni|biwi|wife|husband|papa|mummy|maa|pitaji)\s+ke\s+(?:jaane|guzar|nidhan)|"
+    r"ghar chalana|ghar chalane|thap ho"
+)
+_HARDSHIP_INDIC = (
+    # Hindi / Marathi (Devanagari): death, illness, hospital, sorrow, fire, flood
+    # (not the bare stems गुजर and पूर: they also begin Gujarat and पूरा, "complete")
+    "देहांत|देहान्त|निधन|मृत्यू|मृत्यु|गुजर गए|गुजर गये|गुजर गई|बीमार|बीमारी|आजारी|आजार|अस्पताल|दवाखान|रुग्णालय|"
+    "दुःख|दुख|आग लग|आग लाग|पूर आ|बाढ़|बाढ|"
+    # Tamil: hospital, died, illness, flood, fire
+    "மருத்துவமனை|இறந்|இறப்பு|காலமா|நோய்|உடல்நிலை|உடல் நிலை|வெள்ளம்|வெள்ளத்|தீ விபத்து|தீப்பிடி"   # not வெள்ள alone: it begins வெள்ளிக்கிழமை, Friday
+)
+HARDSHIP_RE = re.compile(f"{_HARDSHIP_ROMAN}|{_HARDSHIP_INDIC}", re.I)
+
+# "I will pay" is not "I have paid". If the sentence looks forward and nothing in it looks back,
+# paid_claim is taken off the list before the model chooses. (Roman, Devanagari and Tamil.)
+_DAYS = (r"kal|parso|aaj|monday|tuesday|wednesday|thursday|friday|saturday|sunday|somvaar|mangalvaar|budhvaar|"
+         r"guruvaar|shukravaar|shanivaar|ravivaar|\d{1,2}\s*(?:tareekh|tarikh|tarik|date)|mahine ke end|month end|end")
+FUTURE_RE = re.compile(
+    r"\b(?:dunga|dungi|denge|dena\s+hai|de\s+deta|deta\s+h(?:u|oon)|dete\s+h(?:ai|ain)|karunga|karungi|bhejunga|"
+    r"bhejungi|aa\s+jayega|ho\s+jayega|ho\s+jaayega|hoga|jayega|will\s+(?:pay|send|transfer)|"
+    rf"(?:{_DAYS})\s+(?:tak|ko))\b"
+    r"|दूँगा|दूंगा|दूँगी|दूंगी|देंगे|देता\s+हूँ|देता\s+हूं|दे\s+दूँगा|जाएगा|होगा|पाठवतो|पाठवेन|देतो|देईन"
+    r"|கிறேன்|ுகிறேன்|ப்பேன்|வேன்",
+    re.I)
+PAST_RE = re.compile(
+    r"\b(?:kar\s+diya|kar\s+diye|bhej\s+diya|bhej\s+diye|ho\s+gaya|ho\s+gayi|diya\s+tha|bheja|kar\s+chuka|"
+    r"paid|already|kiya\s+tha)\b|कर\s+दिया|भेज\s+दिए|भेज\s+दिया|हो\s+गया|पाठवले|भरले|भरला|விட்டேன்|கட்டிவிட்டேன்",
+    re.I)
+
+
+def classify_scored(text: str) -> tuple[Intent, float]:
+    """(intent, model score). The safety rules answer with score 1.0; they never ask the model."""
+    if HARDSHIP_RE.search(text):
+        return Intent.HARDSHIP, 1.0
+    labels = dict(INTENT_LABELS)
+    if FUTURE_RE.search(text) and not PAST_RE.search(text):
+        labels.pop(Intent.PAID_CLAIM.value)
+    label, score = sie.classify(text, labels)
+    return Intent(label), score
 
 
 def classify_reply(text: str) -> Intent:
-    if HARDSHIP_RE.search(text):
-        return Intent.HARDSHIP
-    label, _ = sie.classify(text, INTENT_LABELS)
-    return Intent(label)
+    return classify_scored(text)[0]
 
 
 def capture_promise(debtor: Debtor, text: str, today: date) -> Promise | None:
@@ -109,6 +147,9 @@ def llm_enabled() -> bool:
 
 
 _NUM_RE = re.compile(r"\d[\d,]*(?:\.\d+)?")
+_DATE_MENTION = re.compile(r"\b(\d{1,2})\s*(?:st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b", re.I)
+_RELATIVE_DAY = re.compile(
+    r"\b(?:kal|parso|tomorrow|aaj\s+tak|today)\b|(?<![\u0900-\u097F])(?:कल|परसों|उद्या)(?![\u0900-\u097F])|நாளை", re.I)
 
 
 def _amount_tokens(text: str, invoice_ids: list[str]) -> list[float]:
@@ -142,6 +183,25 @@ def check_draft(text: str, tone: Tone, ctx: dict) -> str | None:
     stray = found - allowed
     if stray:
         return f"unexpected amount {sorted(stray)[0]:,.0f}"
+    # The date must be the one the plan chose. Quoting the debtor's own last promise ("pichli baar kal bola tha")
+    # is allowed, because that is a fact from the ledger.
+    if ctx.get("ask_date"):
+        want = ctx["ask_date"].split()
+        for d, mon in _DATE_MENTION.findall(text):
+            if len(want) == 2 and (int(d), mon[:3].lower()) != (int(want[0]), want[1][:3].lower()):
+                return f"wrong date {d} {mon}"
+        last = str(ctx.get("last_promise") or "")
+        for rel in _RELATIVE_DAY.findall(text):
+            if rel.lower() not in last.lower():
+                return f"relative date '{rel}'"
+    # Right customer: the first name must be there, and no other customer's name.
+    first = (ctx.get("name") or "").strip()
+    if first:
+        if not re.search(re.escape(first), text, re.I):
+            return "customer name missing"
+        for other in ctx.get("others") or []:
+            if other.lower() != first.lower() and re.search(rf"(?<!\w){re.escape(other)}(?!\w)", text, re.I):
+                return f"mentions another customer ({other})"
     res = guardian.check(text, tone)
     if not res.ok:
         return "guardian: " + ", ".join(res.violations)
@@ -165,12 +225,16 @@ def _llm_draft(decision: Decision, debtor: Debtor, ctx: dict) -> str | None:
         f"message in {lang}. Be respectful (use 'ji'). Use ASCII digits for numbers. "
         f"State exactly this amount: ₹{ctx['amount']:,.0f}, and these invoice ids: {ctx['invoices']}. "
         "Do not mention any other amount. "
-        f"If you ask for a date, use {ctx['ask_date']}. Never threaten. Never mention police, court, "
+        f"Address the customer by the name \"{ctx.get('name') or debtor.name.split()[0]}\" exactly as spelled, "
+        "in Roman letters, even when you write in another script. Do not name anyone else. "
+        f"If you ask for a date, use {ctx['ask_date']} and no other date; do not say kal, parso or tomorrow. "
+        "Never threaten. Never mention police, court, "
         "family members, neighbours or public shaming. Use the relationship notes only to be kinder. "
         "Reply with the message text only."
     )
+    facts = {k: v for k, v in ctx.items() if k != "others"}       # other customers' names stay out of the prompt
     user = (f"Tone: {decision.tone.value}\nWhy: {decision.reason}\nNotes: {decision.evidence}\n"
-            f"Facts: {ctx}")
+            f"Facts: {facts}")
     return llm.chat(system, user)
 
 
