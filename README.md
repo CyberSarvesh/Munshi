@@ -33,7 +33,7 @@ Munshi is a team of AI agents that does what a trusted *munshi* (accountant) use
 | 🤝 **Promise Ledger** | Turns every *"Friday tak bhej dunga"* into a dated commitment and gives each debtor a **Promise Reliability Score** — how often they actually keep their word. Feeds a 7-day cash forecast. |
 | 🔁 **Reconciler** | Matches incoming UPI / bank SMS credits (`UPI/CR/RAMESH K`) to the right debtor and invoice, so Munshi **never chases someone who already paid**. |
 | 🧠 **Strategist** | Picks a tone per debtor — *warm · firm · instalment plan · pause · escalate* — and shows a **"why" card** citing that debtor's history. |
-| 💬 **Negotiator** | Classifies replies with an SIE zero-shot classifier (promise · partial · paid claim · dispute · hardship · excuse · new order) and decides the next move. A dispute pauses chasing on *that amount only*. Drafts are in Hinglish, with Tamil templates for Tamil speakers; more languages are on the roadmap. |
+| 💬 **Negotiator** | Classifies replies with an SIE zero-shot classifier (promise · partial · paid claim · dispute · hardship · excuse · new order) and decides the next move. A dispute pauses chasing on *that amount only*. Drafts are in Hinglish, with Tamil and Marathi templates for those speakers (both still need a native speaker's review; Hindi in Devanagari is not built yet). With an LLM key an LLM can word them instead, and every such draft is fact-checked and Guardian-checked first. |
 | 🛡️ **Guardian** | Blocks threatening, shaming or legally risky messages. The final rung — an **MSMED Act 45-day** notice — is drafted only when the supplier qualifies, and only the owner can send it. |
 | 🚦 **Credit Gate** | When a debtor wants more goods on credit, advises *allow / allow up to ₹X / hold* — preventing the next bad debt instead of chasing it. |
 
@@ -132,15 +132,26 @@ promises. Run `python -m munshi.eval_intents` (add `--errors` to list every miss
 
 | | SIE (zero-shot rerank) | Offline fallback |
 |---|---|---|
-| Accuracy | **76.8%** | 46.4% |
-| Hindi / Marathi / Tamil | 73% / 79% / 79% | 7% / 21% / 21% |
-| Hardship recall | 69% | 38% |
+| Accuracy | **84.8%** | 58.9% |
+| Hindi / Marathi / Tamil | 87% / 86% / 86% | 27% / 36% / 36% |
+| Hardship recall | 100% (16 of 16) | 100% (16 of 16) |
 
-SIE reads Hindi, Marathi and Tamil that the offline stand-in cannot read at all. It is not good enough yet on
-hardship: 3 of 16 grief or illness messages were read as an excuse. The safety rule (grief and illness words win
-over the model) catches the clear ones, and Munshi sends nothing to anyone it is unsure about, but a model-only
-read of a quietly worded hardship message can still be wrong. Measured on 5 Dec; the set was written by us, not
-collected from real customers.
+SIE reads Hindi, Marathi and Tamil that the offline stand-in mostly cannot. Measured on 6 Dec on the full set.
+
+Read these numbers with three cautions:
+
+- **Hardship is not a held-out result.** A first run read 5 of 16 grief and illness messages wrongly (fire, flood,
+  a husband's death, and Hindi and Tamil wording). We then added those words to the safety rule, which runs before
+  any model and reads grief, illness and disaster words in Roman, Devanagari and Tamil script. So the 100% shows the
+  rule covers this set, not how it will do on messages we have not seen. A quietly worded message with none of
+  those words can still be read as an excuse.
+- **Munshi does not hold back replies it is unsure about.** The model's score was tested as a way to do that, and
+  it is too weak: a cut-off that sent 11 of the 17 errors to the owner also sent 28 correct reads there. So the
+  score is not used, and a wrong read of a non-hardship reply still acts on that read.
+- **The set is ours.** It was written by us, not collected from real customers.
+
+A promise to pay ("kal tak bhej dunga") can no longer be read as "already paid": a forward-looking sentence with no
+past-tense marker takes that option off the list before the model chooses.
 
 ## Munshi between mornings
 
