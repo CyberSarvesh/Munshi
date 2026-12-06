@@ -535,11 +535,16 @@ async function api(path,payload,minMs=0,beforeRender=null){
   setBusy(true);
   try{
     const req=fetch(path,{method:payload===undefined?"GET":"POST",headers:{"Content-Type":"application/json"},body:payload===undefined?undefined:JSON.stringify(payload)}).then(r=>r.json());
-    const [j]=await Promise.all([req,sleep(minMs)]);S=j;
+    const [j]=await Promise.all([req,sleep(minMs)]);
+    if(!j||j.error){setBusy(false);notice(j&&(j.message||j.error)||"Server error");return}   // e.g. 503 busy: keep the last good state
+    S=j;
   }catch(e){console.error(e);setBusy(false);return}
   if(beforeRender)beforeRender();
   await render();setBusy(false);
 }
+function notice(msg){let n=$("srvNote");if(!n){n=document.createElement("div");n.id="srvNote";
+  n.style.cssText="position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:10px;font:13px system-ui;z-index:99;box-shadow:0 4px 16px #0006";
+  document.body.appendChild(n)}n.textContent=msg;n.style.display="block";clearTimeout(n._t);n._t=setTimeout(()=>n.style.display="none",4000)}
 function setBusy(b){busy=b;$("next").disabled=b||playing;$("agentsCard").classList.toggle("working",b)}
 const owner=t=>api("/api/owner",{text:t});
 const debtor=(id,t)=>{cur=id;return api("/api/debtor",{debtor_id:id,text:t})};
