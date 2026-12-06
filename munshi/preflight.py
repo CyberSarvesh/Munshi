@@ -123,15 +123,17 @@ def check_tests() -> None:
 class Http:
     def __init__(self, base: str) -> None:
         self.base = base
+        # The server keeps one session per cookie, so every call here must carry the same cookie.
+        self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor())
 
     def get(self, path: str, timeout: float = 5) -> dict:
-        with urllib.request.urlopen(self.base + path, timeout=timeout) as r:
+        with self.opener.open(self.base + path, timeout=timeout) as r:
             return json.loads(r.read())
 
     def post(self, path: str, payload: dict) -> dict:
         req = urllib.request.Request(self.base + path, json.dumps(payload).encode(),
                                      {"Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=60) as r:
+        with self.opener.open(req, timeout=60) as r:
             return json.loads(r.read())
 
 

@@ -192,6 +192,22 @@ The walkthrough has 15 scenes, ending with **A week later**: the calendar jumps 
 
 Presenting: **→ / Space** next scene · **←** previous scene · **A** autoplay · **R** reset · **Esc** closes the scoreboard. Click any progress dot in the top bar to jump straight to that scene (handy in Q&A). The **SIE live** badge shows whether answers come from SIE or the local fallback; if SIE drops mid-demo, Munshi switches to the fallback instead of crashing. The *Agents at work* log is streamed live from the server: every SIE call appears as it runs, with its model, item count and real latency. The khata scene OCRs [`samples/khata_page.png`](samples/khata_page.png) once in the background at startup (it takes a few seconds) and the log labels that result as cached; without SIE it reads the page's typed transcript and says so.
 
+### Hosting the demo
+
+The demo is one container on one port. Every visitor gets their own chat, ledger and live log (a random cookie
+picks the session; up to 50 are kept, idle ones expire after 30 minutes). All data is mock and nothing is sent anywhere.
+
+```bash
+docker build -t munshi .
+docker run -p 8000:8000 -e SIE_BASE_URL=... -e SIE_API_KEY=... munshi     # then open http://localhost:8000
+```
+
+On Render, Railway or Fly, deploy the `Dockerfile` and set `SIE_BASE_URL` and `SIE_API_KEY` as environment
+variables (never in the image). `HOST` and `PORT` are read from the environment: the image sets `HOST=0.0.0.0`
+and the platform sets `PORT`. Run on your own machine and it still binds `127.0.0.1:8000`. Optional:
+`MUNSHI_MAX_SESSIONS` (default 50), `MUNSHI_SESSION_TTL` seconds (default 1800). Without SIE keys the demo still
+runs on local fallbacks, and the badge on the page says so.
+
 Without SIE configured, Munshi falls back to lightweight local heuristics so you can explore the code — but the real thing runs on SIE.
 
 ## Status & roadmap

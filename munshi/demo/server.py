@@ -1,10 +1,23 @@
-"""Tiny stdlib web server for the demo. Binds to 127.0.0.1 only. Run: python -m munshi.demo"""
+"""Tiny stdlib web server for the demo. Run: python -m munshi.demo
+
+Every visitor gets their own DemoSession (chat, ledger, live log), picked by a random cookie.
+New sessions are copies of one 8 AM snapshot, so they appear instantly and cost no SIE call.
+At most MUNSHI_MAX_SESSIONS are kept (least recently used goes first); idle ones expire.
+
+Binds 127.0.0.1:8000 by default. To host it, set HOST=0.0.0.0 and PORT (see the Dockerfile).
+All data is mock and nothing is ever sent anywhere, so a public link exposes no real data.
+"""
 from __future__ import annotations
 
 import json
+import os
 import queue
 import re
+import secrets
 import threading
+import time
+from collections import OrderedDict
+from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -12,11 +25,54 @@ from .. import events
 from .session import KHATA, SAMPLES, DemoSession
 
 STATIC = Path(__file__).parent / "static"
-LOCK = threading.Lock()
-SESSION: DemoSession | None = None
-GYM: dict = {"state": "idle"}
+COOKIE = "munshi_sid"
+MAX_BODY = 64 * 1024            # bytes; the demo only ever posts short JSON
+MAX_TEXT = 2000                 # characters per message
+GYM: dict = {"state": "idle"}   # one shared result: the Gym is deterministic and the same for everyone
 
 
+# ------------------------------------------------------------------ sessions
+class Entry:
+    __slots__ = ("session", "lock", "last")
+
+    def __init__(self, session: DemoSession, now: float) -> None:
+        self.session, self.lock, self.last = session, threading.Lock(), now
+
+
+class SessionStore:
+    """sid -> DemoSession. Bounded, LRU, with an idle timeout. The sid is always generated here."""
+
+    def __init__(self, template: DemoSession, max_sessions: int = 50, ttl: float = 1800,
+                 clock=time.monotonic) -> None:
+        self.template, self.max, self.ttl, self.clock = template, max_sessions, ttl, clock
+        self._d: OrderedDict[str, Entry] = OrderedDict()
+        self._lock = threading.Lock()
+
+    def __len__(self) -> int:
+        return len(self._d)
+
+    def get(self, sid: str | None) -> tuple[str, Entry, bool]:
+        """Returns (sid, entry, is_new). An unknown or expired sid gets a fresh session and a NEW sid."""
+        now = self.clock()
+        with self._lock:
+            for k in [k for k, e in self._d.items() if now - e.last > self.ttl]:
+                del self._d[k]
+            if sid and sid in self._d:
+                e = self._d[sid]
+                e.last = now
+                self._d.move_to_end(sid)
+                return sid, e, False
+            while len(self._d) >= self.max:
+                self._d.popitem(last=False)
+            new_sid = secrets.token_urlsafe(16)
+            e = self._d[new_sid] = Entry(self.template.fork(), now)
+            return new_sid, e, True
+
+
+STORE: SessionStore | None = None
+
+
+# ------------------------------------------------------------------ background work
 def _gym_worker() -> None:
     from .. import gym
     GYM["state"] = "running"
@@ -40,22 +96,52 @@ def _warm_ocr() -> None:
             sie.ocr(KHATA.read_bytes(), "png")
 
 
+# ------------------------------------------------------------------ http
 class Handler(BaseHTTPRequestHandler):
+    _set_sid: str | None = None
+
+    # -- session and headers
+    def _session(self) -> tuple[str, Entry]:
+        sid = None
+        raw = self.headers.get("Cookie")
+        if raw:
+            try:
+                c = SimpleCookie(raw).get(COOKIE)
+                sid = c.value if c else None
+            except Exception:
+                sid = None
+        sid, entry, new = STORE.get(sid)
+        self._set_sid = sid if new else None
+        return sid, entry
+
+    def _headers(self, code: int, ctype: str, length: int | None = None, extra: dict | None = None) -> None:
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        if length is not None:
+            self.send_header("Content-Length", str(length))
+        for k, v in (extra or {}).items():
+            self.send_header(k, v)
+        if self._set_sid:
+            secure = "; Secure" if self.headers.get("X-Forwarded-Proto") == "https" else ""
+            self.send_header("Set-Cookie", f"{COOKIE}={self._set_sid}; Path=/; HttpOnly; SameSite=Lax"
+                                           f"; Max-Age=86400{secure}")
+        self.end_headers()
+
     def _json(self, obj, code: int = 200) -> None:
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
-        self.send_response(code)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
+        self._headers(code, "application/json; charset=utf-8", len(body))
         self.wfile.write(body)
 
+    def _state(self, sid: str, entry: Entry) -> dict:
+        with entry.lock, events.bind(sid):
+            return {**entry.session.state(), "gym": GYM}
+
+    # -- live log, one stream per visitor
     def _events(self) -> None:
-        """Server-Sent Events: every agent step and SIE call, as it happens."""
-        self.send_response(200)
-        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
-        self.send_header("Cache-Control", "no-cache")
-        self.end_headers()
-        q = events.subscribe()
+        """Server-Sent Events: this visitor's agent steps and SIE calls, as they happen."""
+        sid, _ = self._session()
+        self._headers(200, "text/event-stream; charset=utf-8", extra={"Cache-Control": "no-cache"})
+        q = events.subscribe(sid)
         try:
             self.wfile.write(b"retry: 2000\n\n")
             self.wfile.flush()
@@ -72,76 +158,91 @@ class Handler(BaseHTTPRequestHandler):
             events.unsubscribe(q)
 
     def do_GET(self) -> None:
+        self._set_sid = None
         if self.path == "/api/events":
             return self._events()
         m = re.fullmatch(r"/samples/([\w-]+\.png)", self.path)
         if m and (SAMPLES / m.group(1)).is_file():
             body = (SAMPLES / m.group(1)).read_bytes()
-            self.send_response(200)
-            self.send_header("Content-Type", "image/png")
-            self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "max-age=3600")
-            self.end_headers()
-            self.wfile.write(body)
-            return
+            return self._send(body, "image/png", {"Cache-Control": "max-age=3600"})
         if self.path == "/api/state":
-            with LOCK:
-                return self._json({**SESSION.state(), "gym": GYM})
+            sid, entry = self._session()
+            return self._json(self._state(sid, entry))
         if self.path == "/api/gym/start":
             if GYM["state"] in ("idle", "error"):
                 threading.Thread(target=_gym_worker, daemon=True).start()
             return self._json(GYM)
         if self.path in ("/", "/index.html"):
-            body = (STATIC / "index.html").read_bytes()
-            self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-            return
+            self._session()                 # the cookie is set on the first page load, before any API call
+            return self._send((STATIC / "index.html").read_bytes(), "text/html; charset=utf-8")
         self._json({"error": "not found"}, 404)
 
+    def _send(self, body: bytes, ctype: str, extra: dict | None = None) -> None:
+        self._headers(200, ctype, len(body), extra)
+        self.wfile.write(body)
+
     def do_POST(self) -> None:
+        self._set_sid = None
         n = int(self.headers.get("Content-Length") or 0)
+        if n > MAX_BODY:
+            return self._json({"error": "too large"}, 413)
         try:
             data = json.loads(self.rfile.read(n) or b"{}")
         except json.JSONDecodeError:
             return self._json({"error": "bad json"}, 400)
-        with LOCK:
+        if not isinstance(data, dict):
+            return self._json({"error": "bad json"}, 400)
+        text = str(data.get("text", ""))[:MAX_TEXT]
+        sid, entry = self._session()
+        S = entry.session
+        with entry.lock, events.bind(sid):
             try:
                 if self.path == "/api/reset":
-                    SESSION.reset()
+                    S.reset()
                 elif self.path == "/api/owner":
-                    SESSION.owner_text(str(data.get("text", "")))
+                    S.owner_text(text)
                 elif self.path == "/api/debtor":
-                    SESSION.debtor_text(str(data.get("debtor_id", "")), str(data.get("text", "")))
+                    S.debtor_text(str(data.get("debtor_id", "")), text)
                 elif self.path == "/api/khata/photo":
-                    SESSION.khata_photo()
+                    S.khata_photo()
                 elif self.path == "/api/khata/read":
-                    SESSION.khata_read()
+                    S.khata_read()
                 elif self.path == "/api/week":
-                    SESSION.fast_forward()
+                    S.fast_forward()
                 elif self.path == "/api/sms":
-                    SESSION.sms(str(data.get("text", "")))
+                    S.sms(text)
                 else:
                     return self._json({"error": "not found"}, 404)
             except Exception as e:                           # never crash a live demo
-                SESSION._say(f"⚠️ Kuch gadbad hui: {type(e).__name__}. Dobara try karein.")
-                SESSION._t(f"error -> {type(e).__name__}: {str(e)[:120]}")
-            return self._json({**SESSION.state(), "gym": GYM})
+                S._say(f"⚠️ Kuch gadbad hui: {type(e).__name__}. Dobara try karein.")
+                S._t(f"error -> {type(e).__name__}: {str(e)[:120]}")
+            state = {**S.state(), "gym": GYM}
+        return self._json(state)
 
     def log_message(self, *a) -> None:
         pass
 
 
-def main(port: int = 8000) -> None:
-    global SESSION
-    SESSION = DemoSession()
+def build_server(host: str = "127.0.0.1", port: int = 8000, template: DemoSession | None = None,
+                 max_sessions: int | None = None) -> ThreadingHTTPServer:
+    """Create the server and its session store. Used by main() and by tests (port 0 = any free port)."""
+    global STORE
+    STORE = SessionStore(template or DemoSession(),
+                         max_sessions or int(os.getenv("MUNSHI_MAX_SESSIONS", "50")),
+                         float(os.getenv("MUNSHI_SESSION_TTL", "1800")))
+    srv = ThreadingHTTPServer((host, port), Handler)
+    srv.daemon_threads = True                                # open event streams must not block Ctrl+C
+    return srv
+
+
+def main(port: int | None = None, host: str | None = None) -> None:
+    host = host or os.getenv("HOST", "127.0.0.1")
+    port = port or int(os.getenv("PORT", "8000"))
+    srv = build_server(host, port)
     threading.Thread(target=_gym_worker, daemon=True).start()
     threading.Thread(target=_warm_ocr, daemon=True).start()
-    srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
-    srv.daemon_threads = True                                # open event streams must not block Ctrl+C
-    print(f"Munshi demo: http://127.0.0.1:{port}")
+    shown = "127.0.0.1" if host in ("0.0.0.0", "") else host
+    print(f"Munshi demo: http://{shown}:{port}" + ("   (listening on all interfaces)" if host == "0.0.0.0" else ""))
     srv.serve_forever()
 
 

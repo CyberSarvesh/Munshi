@@ -48,6 +48,13 @@ class DemoSession:
         self._snap: dict | None = None    # the fresh 8 AM state, built once (SIE calls) and copied on reset
         self.reset()
 
+    def fork(self) -> "DemoSession":
+        """A new visitor's session at 8 AM: copies the stored snapshot, so it is instant and makes no SIE call."""
+        new = object.__new__(type(self))
+        new.__dict__.update(copy.deepcopy(self._snap))
+        new._snap = self._snap        # shared and never modified: reset() always deep-copies from it
+        return new
+
     # ------------------------------------------------------------ setup
     def reset(self) -> None:
         if self._snap is not None:        # instant reset: a live demo must not wait on the network
