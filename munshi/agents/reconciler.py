@@ -22,8 +22,9 @@ PAYER_PATTERNS = [
     re.compile(r"UPI/CR/\d+/(?P<p>[A-Za-z][A-Za-z .]*?)\s*/", re.I),
     # NEFT CR SHARMA TRADERS Rs 15000
     re.compile(r"(?:NEFT|IMPS|RTGS)[\s-]*CR[\s-]*(?P<p>[A-Za-z][A-Za-z .]*?)\s+(?:rs|inr|₹)", re.I),
-    # ... credited by / from RAMESH K
-    re.compile(r"(?:by|from)\s+(?:UPI/CR/(?:\d+/)?)?(?P<p>[A-Za-z][A-Za-z .]*)", re.I),
+    # ... credited by / from RAMESH K · by NEFT-IYER STORES-CHN · by UPI/LAKSHMI IYER · by IMPS from X
+    re.compile(r"(?:by|from)\s+(?:(?:UPI|NEFT|IMPS|RTGS|VPA)\b[\s/-]*(?:CR[\s/-]*)?(?:\d+/)?(?:from\s+)?)?"
+               r"(?P<p>[A-Za-z][A-Za-z .]*)", re.I),
 ]
 DATE_IN_SMS = re.compile(r"\b(\d{1,2})[-/](\d{1,2}|[A-Za-z]{3})[-/](\d{2,4})\b")
 _MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
