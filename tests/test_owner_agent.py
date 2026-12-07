@@ -180,3 +180,33 @@ def test_a_seen_draft_is_not_sent_on_an_unrelated_message(script):
     steps += [call("send_message", debtor="d1"), say("x")]
     turn(s, "Lakshmi ka kitna baaki hai?")
     assert s.status.get("d1") != "sent" and "does not approve" in tool_results(seen)[-1]["refused"]
+
+
+def test_each_visitor_gets_a_limited_number_of_agent_turns(script, monkeypatch):
+    from munshi.demo import owner_agent
+    steps, seen = script
+    monkeypatch.setattr(owner_agent, "TURNS_PER_VISITOR", 2)
+    s = DemoSession()
+    for _ in range(3):
+        steps.append(say("Jawab."))
+        s.owner_text("kuch bhi random baat")
+    assert len(seen) == 2 and "2 sawaal ho gaye" in s.owner_chat[-1]["text"]
+    s.reset()                                            # Reset does not refill the budget
+    s.owner_text("kuch bhi random baat")
+    assert len(seen) == 2
+
+
+def test_unreachable_llm_does_not_use_up_the_budget(script):
+    s = DemoSession()
+    s.owner_text("kuch bhi random baat")                 # the script is empty: sie.chat returns None
+    assert s.agent_turns == 0
+
+
+def test_all_visitors_together_are_capped_per_minute(monkeypatch):
+    from munshi.demo import owner_agent
+    monkeypatch.setattr(owner_agent, "TURNS_PER_MINUTE", 3)
+    monkeypatch.setattr(owner_agent, "_recent", owner_agent.deque())
+    a, b = DemoSession(), DemoSession()
+    assert [owner_agent.budget(x, now=100.0) for x in (a, b, a)] == [None, None, None]
+    assert "ek minute baad" in owner_agent.budget(b, now=110.0)
+    assert owner_agent.budget(b, now=161.0) is None      # the window moves on

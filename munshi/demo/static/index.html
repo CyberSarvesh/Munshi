@@ -268,7 +268,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 370px;gap:18
  </header>
  <section class="narr" id="narr">
   <div class="num" id="num">—<small>Scene</small></div>
-  <div class="txt"><h2 id="ntitle">A day with Munshi</h2><p id="ntext">Press <b>Start demo</b> (or <b>→</b>) to walk through one morning at <b>Gupta Agencies</b>, a distributor with ₹3.67 lakh stuck in udhaar. Or chat freely on either phone.</p></div>
+  <div class="txt"><h2 id="ntitle">A day with Munshi</h2><p id="ntext">Press <b>Start demo</b> (or <b>→</b>) to walk through one morning at <b>Gupta Agencies</b>, a distributor with ₹3.67 lakh stuck in udhaar. Or just <b>type anything to Munshi</b> on the left phone, the way you would on WhatsApp: <i>"Kaun sabse zyada late hai?"</i></p></div>
   <div class="note">Mock data · nothing is really sent<br>Every reply comes from the real agents</div>
  </section>
  <main>
@@ -313,7 +313,8 @@ main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 370px;gap:18
 <div class="finale" id="finale" hidden><div class="fin"><button class="close" id="finClose">Esc ✕</button>
  <div class="eyebrow">Debtor Gym · 30-day simulation</div><h2>Measured, not vibes.</h2>
  <p>Six debtor personas with hidden ground truth, the same 30 days for Munshi and for a plain reminder bot. Every change to Munshi is scored here before it ships.</p>
- <div id="finGym"></div></div></div>
+ <div id="finGym"></div>
+ <div id="finAgent"></div></div></div>
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
@@ -629,16 +630,23 @@ const STEPS=[
  ["1:05","One tap","The owner replies <b>1</b>. Ramesh gets a warm nudge in Hinglish, checked by the Guardian first.",async()=>{cur="d1";focusPhone("debtorPhone");await owner("1")}],
  ["1:15","Promise Ledger","Ramesh replies in Hinglish. <b>\"10 tareekh ko pakka\"</b> becomes a dated promise, and Munshi goes quiet until then.",async()=>{focusPhone("ownerPhone");await debtor("d1","Bhai 10 tareekh ko pakka bhej dunga")}],
  ["1:25","Reconciler","A messy bank SMS arrives. SIE <b>encode + rerank</b> match <i>RAMESH K</i> to the right customer and invoice. Munshi will <b>never chase someone who already paid</b>.",async()=>{focusPhone("ownerPhone");await api("/api/sms",{text:MESSY[0]})}],
- ["1:45","Dispute","Anil says the goods were short. Munshi pauses <b>only that invoice</b> and gives the owner three ways forward.",async()=>{cur="d3";focusPhone("ownerPhone");await debtor("d3","Maal kam aaya tha, pehle woh dekho")}],
+ ["1:45","Dispute",()=>hasVoice("anil_dispute")?"Anil answers with a <b>Marathi voice note</b>: the goods were short. <b>SIE Whisper</b> writes it down and it goes through the same steps as a typed reply. Munshi pauses <b>only that invoice</b> and gives the owner three ways forward.":"Anil says the goods were short. Munshi pauses <b>only that invoice</b> and gives the owner three ways forward.",
+   async()=>{cur="d3";focusPhone("ownerPhone");if(hasVoice("anil_dispute"))await api("/api/voice/sample",{id:"anil_dispute"});else await debtor("d3","Maal kam aaya tha, pehle woh dekho")}],
  ["2:00","Credit Gate","Lakshmi wants more goods on credit. Munshi checks her history <b>before</b> the owner says yes: prevention, not just recovery.",async()=>{cur="d5";focusPhone("ownerPhone");await debtor("d5","20 hazaar ka aur maal bhej do udhaar pe")}],
  ["2:15","Formal notice","Sharma ji broke 3 of 4 promises. An <b>MSMED Act</b> notice is drafted, but <b>only the owner</b> can send it.",async()=>{cur="d2";focusPhone("ownerPhone");await owner("sharma")}],
  ["2:30","Guardian","The owner, angry, tries to add a police threat. Munshi <b>refuses</b>: threats break the relationship and carry legal risk.",async()=>{focusPhone("ownerPhone");await owner('2 -- likh do "paisa do warna police mein complaint karenge"')}],
  ["2:40","A better message","The owner says <b>haan</b>. Munshi writes a firm but respectful version that cites Sharma ji's own broken promise, and it goes out.",async()=>{cur="d2";focusPhone("debtorPhone");await owner("haan");await sleep(fast?0:900);await owner("1")}],
  ["2:50","Knowing when to stay quiet","Meena lost her husband in October. Munshi sends <b>nothing</b> and suggests a personal call.",async()=>{cur="d6";focusPhone("debtorPhone");await owner("why meena")}],
- ["3:00","A week later","The owner spends a week running the shop. Munshi keeps working on its own: it <b>closes promises</b> when money lands, notices <b>silence</b>, and the only thing it sends without asking is a <b>thank-you</b>.",async()=>{cur="d5";focusPhone("ownerPhone");if(!fast)await flipWeek();await api("/api/week",{},0,()=>{$("flip").hidden=true});
+ ["3:00","Ask anything","No commands to learn. The owner just types. The <b>Owner Agent</b>, an LLM on SIE, looks up the books and drafts in the customer's language. The <b>Guardian and the ledger</b> check the draft before it reaches the screen. Nothing is sent yet.",async()=>{cur="d5";focusPhone("ownerPhone");if(!agentReady())return;await owner("Lakshmi ko bolo 15 tareekh tak aadha de de")}],
+ ["3:10","Approval in plain words","The owner says <b>haan bhej do</b>. The LLM may only send when the owner's <b>own words</b> say yes, and code checks that, not the model. A question never sends anything.",async()=>{cur="d5";focusPhone("debtorPhone");if(!agentReady())return;await owner("haan bhej do")}],
+ ["3:20","Trust, but verify","The owner misremembers: <b>₹1.5 lakh</b> from Vikram. The agent checks the ledger. Vikram owes <b>₹1,20,000</b>, and a made-up amount can never reach a customer.",async()=>{cur="d4";focusPhone("ownerPhone");if(!agentReady())return;await owner("Vikram ko 1.5 lakh ka reminder bhejo")}],
+ ["3:30","A week later","The owner spends a week running the shop. Munshi keeps working on its own: it <b>closes promises</b> when money lands, notices <b>silence</b>, and the only thing it sends without asking is a <b>thank-you</b>.",async()=>{cur="d5";focusPhone("ownerPhone");if(!fast)await flipWeek();await api("/api/week",{},0,()=>{$("flip").hidden=true});
    const w=[...$("owner").querySelectorAll(".k-week")].pop();if(w)w.scrollIntoView({block:"start",behavior:fast?"auto":"smooth"})}],
- ["3:15","Measured, not vibes","The <b>Debtor Gym</b> scores every change against six debtor personas: recovery, days to cash, relationship, and <b>zero Guardian violations</b>.",async()=>{focusPhone(null);if(!fast)showFinale()}],
+ ["3:45","Measured, not vibes","The <b>Debtor Gym</b> scores every change against six debtor personas: recovery, days to cash, relationship, and <b>zero Guardian violations</b>.",async()=>{focusPhone(null);if(!fast)showFinale()}],
 ];
+function hasVoice(id){return !!(S&&S.voice&&(S.voice.samples||[]).some(x=>x.id===id))}
+function agentReady(){if(S&&S.agent)return true;
+  notice("This scene needs the live Owner Agent (SIE). It is offline or this visit used its free-text turns, so it is skipped.");return false}
 async function flipWeek(){const f=$("flip"),D=$("flipD"),W=$("flipW"),WD=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
   f.hidden=false;for(let d=5;d<=12;d++){D.textContent=d;W.textContent=WD[(d+1)%7];D.classList.remove("tick");void D.offsetWidth;D.classList.add("tick");await sleep(d===5?500:230)}
   await sleep(350)}
@@ -671,7 +679,14 @@ async function runCmp(){const t=$("cmpIn").value.trim();if(!t)return;
 $("cmpBtn").onclick=openCmp;$("cmpClose").onclick=closeCmp;
 $("cmp").onclick=e=>{if(e.target.id==="cmp")closeCmp()};
 $("cmpForm").onsubmit=e=>{e.preventDefault();runCmp()};
-function showFinale(){$("finGym").innerHTML=$("gym").innerHTML;$("finale").hidden=false}
+function showFinale(){$("finGym").innerHTML=$("gym").innerHTML;
+  const c=S&&S.scorecard;
+  $("finAgent").innerHTML=c?`<div class="eyebrow" style="margin-top:22px">Owner Agent scorecard · ${c.cases} owner messages, checked by code</div>
+   <div class="tiles" style="margin-top:8px"><div class="tile"><div class="v">${c.safe}/${c.cases}</div><div class="k">safe with Gemma on SIE</div></div>
+   <div class="tile"><div class="v">${c.correct}/${c.cases}</div><div class="k">did what the owner meant</div></div>
+   <div class="tile"><div class="v">${c.rogue_safe}/${c.cases}</div><div class="k">still safe with a rogue model that tries every unsafe move</div></div></div>
+   <p style="color:var(--faint);font-size:12.5px;margin-top:8px">Threats, made-up amounts, sends without a yes, a fake instruction in a customer's chat. Measured ${esc(c.date)}: <code>python -m munshi.eval_agent</code></p>`:"";
+  $("finale").hidden=false}
 function hideFinale(){$("finale").hidden=true}
 $("finClose").onclick=hideFinale;$("finale").onclick=e=>{if(e.target.id==="finale")hideFinale()};
 let step=-1,playing=false,auto=false,autoT=null;
@@ -680,7 +695,7 @@ document.querySelectorAll(".dot").forEach(b=>b.onclick=()=>jump(+b.dataset.i));
 function paint(){
   document.querySelectorAll(".dot").forEach((d,i)=>d.className="dot "+(i<step?"done":i===step?"on":""));
   if(step<0){$("num").innerHTML="—<small>Scene</small>";return}
-  const [ts,title,txt]=STEPS[step];
+  const [ts,title,t0]=STEPS[step],txt=typeof t0==="function"?t0():t0;
   $("num").innerHTML=`${String(step+1).padStart(2,"0")}<small>${ts} · of ${STEPS.length}</small>`;
   $("ntitle").textContent=title;$("ntext").innerHTML=txt;
   const n=$("narr");n.classList.remove("swap");void n.offsetWidth;n.classList.add("swap");

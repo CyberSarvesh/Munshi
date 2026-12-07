@@ -9,6 +9,7 @@ from __future__ import annotations
 from ..fmt import inr
 
 import copy
+import json
 import re
 from datetime import timedelta
 
@@ -22,6 +23,7 @@ from ..agents import credit_gate, guardian, negotiator, reader
 from ..agents.strategist import SILENCE_DAYS
 from ..memory import RelationshipMemory
 from ..pipeline import Pipeline
+from . import owner_agent
 from .owner_agent import OwnerAgent
 from ..promises import parse_amount, reliability_score
 from ..schemas import Decision, Intent, Invoice, Tone
@@ -46,7 +48,17 @@ VIOLATION_TEXT = {
 }
 
 
+def _scorecard() -> dict | None:
+    """The last saved Owner Agent scorecard (python -m munshi.eval_agent --save), for the demo's finale."""
+    try:
+        return json.loads((Path(__file__).resolve().parents[2] / "data" / "agent_scorecard.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
 class DemoSession:
+    agent_turns = 0                       # free-text turns this visitor used; survives Reset (see owner_agent.budget)
+
     def __init__(self, use_memory: bool = True) -> None:
         self.use_memory = use_memory
         self._snap: dict | None = None    # the fresh 8 AM state, built once (SIE calls) and copied on reset
@@ -156,9 +168,15 @@ class DemoSession:
         if d:
             return self._card(d)
         # Anything else is free text: the owner agent (an LLM on SIE with Munshi's tools) handles it.
-        if AGENT_ON and OwnerAgent(self).run(t):
-            return
-        self._say("Main samajh nahi paya 🙏 Try: *1* (draft bhejo) · *why 1* · *why meena* · *sharma* · *OK*")
+        limit = None
+        if AGENT_ON:
+            limit = owner_agent.budget(self)
+            if not limit:
+                if OwnerAgent(self).run(t):
+                    return
+                self.agent_turns -= 1          # the LLM was not reachable: that turn cost nothing
+        self._say((f"{limit} " if limit else "Main samajh nahi paya 🙏 ") +
+                  "Try: *1* (draft bhejo) · *why 1* · *why meena* · *sharma* · *OK*")
 
     def _number(self, n: int) -> None:
         f = self.focus
@@ -507,7 +525,8 @@ class DemoSession:
                 "total_owed": sum(i.outstanding for i in self.invoices),
                 "replies": [{"debtor_id": a, "text": b} for a, b, _ in m.REPLIES],
                 "suggestions": self.suggestions, "chips": self.chips(),
-                "agent": AGENT_ON and sie.mode() == "live",
+                "scorecard": _scorecard(),
+                "agent": AGENT_ON and sie.mode() == "live" and self.agent_turns < owner_agent.TURNS_PER_VISITOR,
                 "voice": {"mic": sie.mode() == "live" or voice.google_available(),
                           "samples": voice.available_samples(),
                           "brief": bool(self.spoken_brief()) and voice.can_speak(self.spoken_brief())}}

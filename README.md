@@ -320,7 +320,10 @@ docker run -p 8000:8000 -e SIE_BASE_URL=... -e SIE_API_KEY=... munshi     # then
 On Render, Railway or Fly, deploy the `Dockerfile` and set `SIE_BASE_URL` and `SIE_API_KEY` as environment
 variables (never in the image). `HOST` and `PORT` are read from the environment: the image sets `HOST=0.0.0.0`
 and the platform sets `PORT`. Run on your own machine and it still binds `127.0.0.1:8000`. Optional:
-`MUNSHI_MAX_SESSIONS` (default 50), `MUNSHI_SESSION_TTL` seconds (default 1800). Without SIE keys the demo still
+`MUNSHI_MAX_SESSIONS` (default 50), `MUNSHI_SESSION_TTL` seconds (default 1800). Free text to the Owner Agent is a paid LLM call, so it is
+rationed: `MUNSHI_AGENT_TURNS` per visitor (default 30, Reset does not refill it) and `MUNSHI_AGENT_PER_MINUTE`
+across all visitors (default 40). Past either limit the command parser answers alone and the guided tour skips
+the three agent scenes with a note. Without SIE keys the demo still
 runs on local fallbacks, and the badge on the page says so.
 
 ### Real WhatsApp (Twilio sandbox, optional)

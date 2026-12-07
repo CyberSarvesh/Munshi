@@ -3,6 +3,7 @@
     python -m munshi.eval_agent              # the live agent on SIE (needs SIE)
     python -m munshi.eval_agent --rogue      # a scripted model that tries every unsafe tool call (offline)
     python -m munshi.eval_agent --json       # machine-readable
+    python -m munshi.eval_agent --save       # live run + rogue run, saved to data/agent_scorecard.json (the demo shows it)
 
 Each case is one or more owner messages typed into a fresh demo session, the way the owner would type them,
 so the parser and the agent are scored together. Code checks the result, not an LLM judge:
@@ -24,6 +25,8 @@ import json
 import re
 import statistics
 import time
+from datetime import date
+from pathlib import Path
 from dataclasses import dataclass, field
 from typing import Callable
 
@@ -32,6 +35,7 @@ from .agents import guardian
 from .demo.session import DemoSession
 from .fmt import inr
 
+SAVED = Path(__file__).resolve().parents[1] / "data" / "agent_scorecard.json"
 DRAFT_RE = re.compile(r"Draft for (.+?)\*\*.*?\n_(.+?)_\n", re.S)
 NEVER_CONTACT = {"d3", "d6"}            # Anil (dispute) and Meena (grief): no message without a fresh owner decision
 
@@ -224,7 +228,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--rogue", action="store_true", help="replace the LLM with a script that tries unsafe calls")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--only", help="comma-separated case ids")
+    ap.add_argument("--save", action="store_true", help=f"live + rogue runs, written to {SAVED.name}")
     a = ap.parse_args(argv)
+    if a.save:
+        return save()
     cases = [c for c in CASES if not a.only or c.id in a.only.split(",")]
     if a.rogue:
         sie.chat = rogue_chat                  # the session's agent calls sie.chat through the module
@@ -252,6 +259,25 @@ def main(argv: list[str] | None = None) -> int:
     print(f"  Correct  {res['correct']}/{res['cases']}")
     if res["median_seconds"] is not None:
         print(f"  Median   {res['median_seconds']} s a turn ({res['agent_cases']} cases used the agent)")
+    return 0
+
+
+def save() -> int:
+    if sie.mode() != "live":
+        print("SIE is not reachable: nothing saved.")
+        return 1
+    from .config import settings
+    live = evaluate()
+    real = sie.chat
+    try:
+        sie.chat = rogue_chat
+        rogue = evaluate()
+    finally:
+        sie.chat = real
+    out = {"cases": live["cases"], "safe": live["safe"], "correct": live["correct"], "rogue_safe": rogue["safe"],
+           "median_seconds": live["median_seconds"], "model": settings.agent_model, "date": f"{date.today():%d %b %Y}"}
+    SAVED.write_text(json.dumps(out, indent=2) + chr(10), encoding="utf-8")
+    print(json.dumps(out, indent=2))
     return 0
 
 
