@@ -12,7 +12,9 @@ import functools
 import hashlib
 import math
 import re
+import threading
 import time
+from contextlib import contextmanager
 from difflib import SequenceMatcher
 
 from . import events
@@ -20,10 +22,24 @@ from .config import settings
 
 _client = None
 _down = False            # set when SIE is configured but unreachable: fall back, never crash a demo
+_local = threading.local()
+
+
+@contextmanager
+def local_only():
+    """Use the local stand-ins in THIS thread only (the demo's "SIE vs offline" panel). Other threads keep SIE."""
+    prev = getattr(_local, "off", False)
+    _local.off = True
+    try:
+        yield
+    finally:
+        _local.off = prev
 
 
 def _sie():
     global _client, _down
+    if getattr(_local, "off", False):
+        return None
     if _client is None and not settings.offline and not _down:
         try:
             from sie_sdk import SIEClient  # pip install sie-sdk
@@ -47,7 +63,7 @@ def is_live() -> bool:
 
 def mode() -> str:
     """'live' when SIE answers, 'offline' when not configured, 'fallback' when configured but unreachable."""
-    if settings.offline:
+    if settings.offline or getattr(_local, "off", False):
         return "offline"
     return "fallback" if _down else "live"
 

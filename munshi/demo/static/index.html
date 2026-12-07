@@ -213,6 +213,17 @@ main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 370px;gap:18
 
 .finale{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:rgba(6,8,12,.62);backdrop-filter:blur(6px);animation:fadeup .35s both}
 .finale[hidden]{display:none}
+.cmpchips{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 10px}
+.cmpchips button{border:1px solid var(--line2);border-radius:999px;padding:5px 11px;font-size:12.5px;color:var(--ink);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+.cmpchips button:hover{border-color:var(--blue)}.cmpchips button b{color:var(--faint);font-weight:500;margin-right:5px}
+.cmpchips button.miss b{color:var(--amber)}
+.cmpform{display:flex;gap:8px}.cmpform input{flex:1;background:#0d1218;border:1px solid var(--line2);border-radius:9px;padding:9px 12px;color:var(--ink);font-size:14px}
+.cmpres{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+.cmpcol{border:1px solid var(--line2);border-radius:12px;padding:12px 14px;background:#0f141b;min-height:92px}
+.cmpcol h4{margin:0 0 6px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint)}
+.cmpcol.s h4{color:var(--ok)}.cmpcol .it{font:600 20px/1.2 var(--serif)}.cmpcol .it.y{color:var(--ok)}.cmpcol .it.n{color:#ff8d8d}
+.cmpcol .sub{margin-top:6px;font-size:12px;color:var(--dim)}.cmptruth{margin-top:10px;font-size:12.5px;color:var(--dim)}
+.cmpnote{margin-top:14px;font-size:12px;color:var(--faint)}
 .fin{width:min(760px,92vw);max-height:94vh;overflow:auto;background:linear-gradient(180deg,#171d27,#10151c);border:1px solid var(--line2);border-radius:20px;padding:26px 30px;box-shadow:0 30px 90px rgba(0,0,0,.6)}
 .fin .eyebrow{font:600 11px var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--gold)}
 .fin h2{margin:6px 0 4px;font:600 30px/1.15 var(--serif)}
@@ -242,6 +253,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 370px;gap:18
   <div class="brand"><div class="logo">म</div><div><h1>Munshi</h1><small>Recovers your udhaar without burning your rishte</small></div></div>
   <div class="dots" id="dots"></div>
   <span class="pill" id="sie"><i></i>SIE</span>
+  <button class="btn" id="cmpBtn" title="Read a reply with SIE and without it (S)">🔬 SIE vs offline</button>
   <button class="btn" id="auto" title="Advance automatically (A)">Autoplay</button>
   <button class="btn" id="reset" title="Reset (R)">↺ Reset</button>
   <button class="btn primary" id="next">▶ Start demo<kbd>→</kbd></button>
@@ -284,6 +296,12 @@ main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 370px;gap:18
  </main>
 </div>
 <div class="flip" id="flip" hidden><div><div class="cal"><div class="mo">December</div><div class="d" id="flipD">5</div><div class="wd" id="flipW">Saturday</div></div><div class="cap">The owner runs the shop. Munshi keeps watch.</div></div></div>
+<div class="finale" id="cmp" hidden><div class="fin"><button class="close" id="cmpClose">Esc ✕</button>
+ <div class="eyebrow">Why SIE · the same reply, read twice</div><h2>With SIE, and without it.</h2>
+ <p>Munshi reads every reply with SIE models. Without SIE it falls back to simple local rules. Pick a reply from our held-out set (never tuned on), or type your own in any language.</p>
+ <div class="cmpchips" id="cmpChips"></div>
+ <form class="cmpform" id="cmpForm"><input id="cmpIn" maxlength="500" placeholder="e.g. INV-202 ka maal kam aaya, Suresh se baat karo" autocomplete="off"><button class="btn primary">Read it</button></form>
+ <div id="cmpOut"></div><div class="cmpnote" id="cmpNote"></div></div></div>
 <div class="finale" id="finale" hidden><div class="fin"><button class="close" id="finClose">Esc ✕</button>
  <div class="eyebrow">Debtor Gym · 30-day simulation</div><h2>Measured, not vibes.</h2>
  <p>Six debtor personas with hidden ground truth, the same 30 days for Munshi and for a plain reminder bot. Every change to Munshi is scored here before it ships.</p>
@@ -579,6 +597,35 @@ const STEPS=[
 async function flipWeek(){const f=$("flip"),D=$("flipD"),W=$("flipW"),WD=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
   f.hidden=false;for(let d=5;d<=12;d++){D.textContent=d;W.textContent=WD[(d+1)%7];D.classList.remove("tick");void D.offsetWidth;D.classList.add("tick");await sleep(d===5?500:230)}
   await sleep(350)}
+/* ---------------- SIE vs offline ---------------- */
+const INTENT_NAME={promise_to_pay:"Promise to pay",partial_payment:"Part payment",paid_claim:"Says already paid",dispute:"Dispute",hardship:"Hardship",excuse:"Excuse",new_order:"New order",other:"Other"};
+let CMP=null;
+async function openCmp(){stopAuto();hideFinale();$("cmp").hidden=false;
+  if(!CMP){try{CMP=await (await fetch("/api/compare/samples")).json()}catch{CMP={samples:[],held_out:null,live:false}}
+    $("cmpChips").innerHTML=CMP.samples.map((x,i)=>`<button type="button" data-i="${i}" class="${x.miss?"miss":""}" title="${esc(x.text)}"><b>${esc(x.lang)}${x.miss?" · SIE misses":""}</b>${esc(x.text)}</button>`).join("");
+    $("cmpChips").querySelectorAll("button").forEach(b=>b.onclick=()=>{$("cmpIn").value=CMP.samples[+b.dataset.i].text;runCmp()});
+    const h=CMP.held_out;
+    if(h)$("cmpNote").innerHTML=`<div class="vs"><div class="r"><span>Held-out set · ${h.n} replies</span><span>SIE</span><span>Offline</span></div>`+
+      `<div class="r"><span>All languages</span><span class="me">${Math.round(h.sie*100)}%</span><span class="bot">${Math.round(h.offline*100)}%</span></div>`+
+      Object.entries(h.by_language).map(([k,v])=>`<div class="r"><span>${esc(k)}</span><span class="me">${Math.round(v[0]*100)}%</span><span class="bot">${Math.round(v[1]*100)}%</span></div>`).join("")+
+      `</div><div style="margin-top:6px">Measured 6 Dec with <code>python -m munshi.eval_intents --file data/replies_holdout.csv</code>. The replies were written by us, not collected from customers.</div>`}
+  $("cmpIn").focus()}
+function closeCmp(){$("cmp").hidden=true}
+function cmpCol(title,r,truth,cls){
+  if(!r)return `<div class="cmpcol ${cls}"><h4>${title}</h4><div class="sub">SIE is not reachable right now, so only the offline read is shown.</div></div>`;
+  const ok=truth?(r.intent===truth?"y":"n"):"";
+  const how=r.how==="model"?(cls==="s"?"SIE zero-shot classifier (Qwen3 reranker)":"local word-overlap stand-in"):(r.how+": decided before any model ran");
+  return `<div class="cmpcol ${cls}"><h4>${title}</h4><div class="it ${ok}">${ok==="y"?"✓ ":ok==="n"?"✗ ":""}${esc(INTENT_NAME[r.intent]||r.intent)}</div>`+
+    `<div class="sub">${esc(how)}</div><div class="sub">Facts: ${esc(r.facts)}${cls==="s"?" <i>(SIE GLiNER + rules)</i>":" <i>(rules only)</i>"}</div></div>`}
+async function runCmp(){const t=$("cmpIn").value.trim();if(!t)return;
+  $("cmpOut").innerHTML=`<div class="cmpres"><div class="cmpcol s"><h4>With SIE</h4><div class="sub">Reading…</div></div><div class="cmpcol"><h4>Offline</h4><div class="sub">Reading…</div></div></div>`;
+  let j;try{j=await (await fetch("/api/compare",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:t})})).json()}catch(e){$("cmpOut").innerHTML=`<div class="cmptruth">Could not reach the server.</div>`;return}
+  if(j.error){$("cmpOut").innerHTML=`<div class="cmptruth">${esc(j.message||j.error)}</div>`;return}
+  $("cmpOut").innerHTML=`<div class="cmpres">${cmpCol("With SIE",j.sie,j.truth,"s")}${cmpCol("Offline",j.offline,j.truth,"")}</div>`+
+    (j.truth?`<div class="cmptruth">Correct reading (our label): <b>${esc(INTENT_NAME[j.truth])}</b></div>`:"")}
+$("cmpBtn").onclick=openCmp;$("cmpClose").onclick=closeCmp;
+$("cmp").onclick=e=>{if(e.target.id==="cmp")closeCmp()};
+$("cmpForm").onsubmit=e=>{e.preventDefault();runCmp()};
 function showFinale(){$("finGym").innerHTML=$("gym").innerHTML;$("finale").hidden=false}
 function hideFinale(){$("finale").hidden=true}
 $("finClose").onclick=hideFinale;$("finale").onclick=e=>{if(e.target.id==="finale")hideFinale()};
@@ -616,12 +663,14 @@ async function doReset(){if(playing)return;hideFinale();stopAuto();step=-1;paint
   $("next").innerHTML="▶ Start demo<kbd>→</kbd>";cur="d1";await api("/api/reset",{})}
 $("reset").onclick=doReset;
 document.addEventListener("keydown",e=>{
-  if(e.key==="Escape")return hideFinale();
+  if(e.key==="Escape"){closeCmp();return hideFinale()}
+  if(!$("cmp").hidden)return;                      // typing in the SIE panel must not drive the walkthrough
   if(e.target.tagName==="INPUT"||e.ctrlKey||e.metaKey||e.altKey)return;
   if(e.key==="ArrowRight"||e.key===" "||e.key==="PageDown"){e.preventDefault();next()}
   else if(e.key==="ArrowLeft"||e.key==="PageUp"){e.preventDefault();if(step>0)jump(step-1)}
   else if(e.key==="r"||e.key==="R")doReset();
   else if(e.key==="a"||e.key==="A")$("auto").click();
+  else if(e.key==="s"||e.key==="S")openCmp();
 });
 
 /* ---------------- boot ---------------- */

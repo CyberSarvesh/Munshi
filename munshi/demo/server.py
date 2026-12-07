@@ -22,7 +22,8 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from .. import events, whatsapp
+from .. import events, sie, whatsapp
+from . import compare as compare_mod
 from .session import KHATA, SAMPLES, DemoSession
 
 STATIC = Path(__file__).parent / "static"
@@ -225,6 +226,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/state":
             sid, entry = self._session()
             return self._json(self._state(sid, entry))
+        if self.path == "/api/compare/samples":
+            return self._json({"samples": compare_mod.SAMPLES, "held_out": compare_mod.HELD_OUT, "live": sie.is_live()})
         if self.path == "/api/gym/start":
             if GYM["state"] in ("idle", "error"):
                 threading.Thread(target=_gym_worker, daemon=True).start()
@@ -295,6 +298,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"error": "bad json"}, 400)
         text = str(data.get("text", ""))[:MAX_TEXT]
         sid, entry = self._session()
+        if self.path == "/api/compare":       # reads one reply twice; changes no session, so the shared one may use it
+            with events.bind(sid or "shared"):
+                return self._json(compare_mod.compare(text))
         if STORE.is_shared(entry):          # every seat is busy: the shared demo is look-only
             return self._json({"error": "busy", "message": "The demo is full right now. Try again in a minute."}, 503)
         S = entry.session
