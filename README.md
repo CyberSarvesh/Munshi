@@ -61,10 +61,19 @@ exists in `llm.py` but has not been tested yet.
 | **Encode** | `BAAI/bge-m3` | Relationship memory; shortlisting bank-SMS payer names against debtors |
 | **Score** (rerank) | `Qwen/Qwen3-Reranker-0.6B` | Reranking memories before each decision; reranking reconciliation candidates |
 | **Score** as zero-shot classifier | `Qwen/Qwen3-Reranker-0.6B` | Reply intent detection: new intents need no retraining |
+| **Extract** (NER) | `urchade/gliner_multi-v2.1` | Facts in a reply: which invoice a dispute or "already paid" is about, people and shops named (`munshi/facts.py`) |
 
-Planned, not yet used by an agent: **Extract** with GLiNER (`urchade/gliner_multi-v2.1`, already wrapped in
-`sie.py`) for amounts, GSTINs and invoice numbers in free text (the Reader uses parsers today), and an SIE
-content-safety model on top of the Guardian's rules.
+GLiNER finds invoice references ("INV-505", "bill no 303"), people and shops well, also inside Hindi, Marathi and
+Tamil sentences. It misses Hinglish money ("20 hazaar"), so money comes from a rule that only counts a number with
+a money mark (Rs, ₹, hazaar, lakh) or of 1,000 or more: "30 bag aur bhej do" is an order of unknown size, never ₹30.
+Offline only the rules run. A dispute now pauses the invoice the debtor names, not just their oldest one.
+
+**See the difference live:** the demo's **🔬 SIE vs offline** button (or the S key) reads any reply twice, with SIE
+and with the offline stand-ins, side by side, with held-out samples in Hindi, Marathi and Tamil, including one that
+SIE gets wrong.
+
+Planned, not yet used: GLiNER in the khata Reader (it parses lines with rules today), and an SIE content-safety
+model on top of the Guardian's rules.
 
 ## Architecture
 
@@ -292,7 +301,8 @@ Without SIE configured, Munshi falls back to lightweight local heuristics so you
 - [x] "Aaj ka Hisaab" brief and end-to-end pipeline
 - [x] WhatsApp-style demo UI (`python -m munshi.demo`, then open http://127.0.0.1:8000). Mock data; nothing is really sent
 - [ ] Real WhatsApp link (Twilio sandbox) and an LLM key for non-template drafts
-- [ ] GLiNER extraction in the Reader; drafts in Hindi and Marathi
+- [x] GLiNER extraction of reply facts (invoice, people, shops)
+- [ ] GLiNER in the khata Reader; drafts in Hindi (Devanagari)
 - [x] Debtor Gym + metrics, with a reminder-bot baseline (scripted personas; LLM-played personas still to do)
 - [x] Autopilot between mornings: promises close themselves, silence escalates to the owner, legal notice only once
 
