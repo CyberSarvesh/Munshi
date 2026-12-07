@@ -143,6 +143,14 @@ main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 370px;gap:18
 .inp{display:flex;gap:8px;align-items:center;padding:7px 9px 9px;background:var(--wa-bg)}
 .inp input{flex:1;min-width:0;background:#2a3942;border:0;border-radius:22px;padding:10px 15px;outline:none;font-size:14px}
 .inp input::placeholder{color:var(--wa-dim)}
+.mic{width:40px;height:40px;flex:none;border-radius:50%;background:#2a3942;color:#d6dde2;display:grid;place-items:center;font-size:17px;transition:background .15s}
+.mic[hidden]{display:none}.mic.rec{background:var(--bad);color:#fff;animation:recpulse 1.2s infinite}
+@keyframes recpulse{0%{box-shadow:0 0 0 0 rgba(255,93,93,.6)}100%{box-shadow:0 0 0 12px rgba(255,93,93,0)}}
+.vn{display:flex;align-items:center;gap:8px;margin-bottom:5px;font-weight:600}.vn audio{height:30px;max-width:210px}
+.vn small{font-weight:400;color:var(--wa-dim)}.heard{font-size:11px;color:var(--wa-dim);margin-bottom:2px}
+.chip.vchip{border-color:#3b5b4f}
+.say{display:inline-flex;align-items:center;gap:6px;margin-top:8px;padding:5px 12px;border-radius:14px;background:#1d2a31;border:1px solid #2f4a40;color:#cfe9dc;font-size:12.5px}
+.say.on{border-color:var(--wa-acc);color:var(--wa-acc)}
 .send{width:40px;height:40px;flex:none;border-radius:50%;background:var(--wa-acc);color:#06261c;display:grid;place-items:center;font-size:16px}
 .contacts{display:flex;gap:2px;padding:8px 8px 6px;background:#111b21;border-bottom:1px solid #1d2a31;overflow-x:auto;scrollbar-width:none}
 .contacts::-webkit-scrollbar{display:none}
@@ -277,7 +285,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 370px;gap:18
    <div class="wah"><div class="av" id="dAv">–</div><div class="who"><b id="dName">–</b><small id="dSub">–</small></div></div>
    <div class="chat" id="dchat"></div>
    <div class="chips" id="dChips"></div>
-   <form class="inp" id="dForm"><input id="dIn" placeholder="Reply as the debtor (any language)…" autocomplete="off"><button class="send" aria-label="Send">➤</button></form>
+   <form class="inp" id="dForm"><input id="dIn" placeholder="Reply as the debtor (any language)…" autocomplete="off"><button type="button" class="mic" id="dMic" title="Record a voice note (SIE Whisper writes it down)" aria-label="Record a voice note" hidden>🎤</button><button class="send" aria-label="Send">➤</button></form>
   </div></section>
   <aside class="rail">
    <div class="card" id="agentsCard"><h3>Agents at work <span id="lastAct">waiting</span></h3>
@@ -343,10 +351,23 @@ function kind(t){
   if(/^\*\*[^*]+ -- \w+\*\*/.test(t))return["why","Strategist · why card"];
   return[null,null];
 }
+const ENGINE={sie:"SIE Whisper",saved:"saved SIE transcript",google:"Google Speech (SIE down)"};
+function voiceHead(m){const v=m.voice;
+  return `<div class="vn">🎤 Voice note${v.src?` <audio controls preload="none" src="${esc(v.src)}"></audio>`:""}</div>`+
+    (v.engine?`<div class="heard">Munshi heard (${esc(ENGINE[v.engine]||v.engine)}):</div>`:"")}
+function isBrief(m){return S&&S.voice&&S.voice.brief&&m.who!=="owner"&&/^\*Aaj ka Hisaab\*/.test(m.text)}
+let briefAudio=null;
+async function sayBrief(btn){
+  if(briefAudio&&!briefAudio.paused){briefAudio.pause();btn.classList.remove("on");btn.textContent="▶ Suno · Hindi voice note";return}
+  btn.textContent="… loading";
+  try{const r=await fetch("/api/voice/brief");if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error(j.message||"no voice")}
+    briefAudio=new Audio(URL.createObjectURL(await r.blob()));briefAudio.onended=()=>{btn.classList.remove("on");btn.textContent="▶ Suno · Hindi voice note"};
+    await briefAudio.play();btn.classList.add("on");btn.textContent="❚❚ Bol raha hoon…"}
+  catch(e){btn.textContent="▶ Suno · Hindi voice note";notice(e.message||"Could not play the brief")}}
 function bubble(m,mine,isNew,prevMine){
   const [k,label]=mine?[null,null]:kind(m.text);
   const ticks=mine&&m.who!=="owner"||m.who==="owner"?'<span class="tk">✓✓</span>':"";
-  return `<div class="b ${mine?"out":"in"} ${k?"k-"+k:""} ${isNew?"new":""} ${prevMine!==mine?"gap":""}">${label?`<span class="tag">${label}</span>`:""}${m.image?`<div class="imgwrap"><img class="img" src="${esc(m.image)}" alt="Khata photo"></div>`:""}${body(m.text)}<span class="meta">${esc(m.time)}${mine?ticks:""}</span></div>`;
+  return `<div class="b ${mine?"out":"in"} ${k?"k-"+k:""} ${isNew?"new":""} ${prevMine!==mine?"gap":""}">${label?`<span class="tag">${label}</span>`:""}${m.image?`<div class="imgwrap"><img class="img" src="${esc(m.image)}" alt="Khata photo"></div>`:""}${m.voice?voiceHead(m):""}${body(m.text)}${isBrief(m)?`<button type="button" class="say" onclick="sayBrief(this)">▶ Suno · Hindi voice note</button>`:""}<span class="meta">${esc(m.time)}${mine?ticks:""}</span></div>`;
 }
 
 /* ---------------- chats with staggered reveal ---------------- */
@@ -459,8 +480,11 @@ function renderChips(){
   $("ownerChips").innerHTML=all.map(t=>`<button class="chip ${c.includes(t)?"hot":""}" data-t="${esc(t)}">${esc(t)}</button>`).join("");
   document.querySelectorAll("#ownerChips .chip").forEach(b=>b.onclick=()=>owner(b.dataset.t));
   const r=S.replies.filter(x=>x.debtor_id===cur);
-  $("dChips").innerHTML=r.map(x=>`<button class="chip" data-t="${esc(x.text)}">${esc(x.text)}</button>`).join("")||`<span style="color:var(--wa-dim);font-size:12px;padding:5px 2px">Type any reply below: Hinglish, Hindi, Marathi…</span>`;
-  document.querySelectorAll("#dChips .chip").forEach(b=>b.onclick=()=>debtor(cur,b.dataset.t));
+  const vs=(S.voice&&S.voice.samples||[]).filter(x=>x.debtor===cur);
+  $("dMic").hidden=!(S.voice&&S.voice.mic&&navigator.mediaDevices&&window.MediaRecorder);
+  $("dChips").innerHTML=vs.map(x=>`<button class="chip vchip" data-v="${esc(x.id)}">🎤 Voice note · ${esc(x.label.split(" · ")[1]||"")}</button>`).join("")+
+    r.map(x=>`<button class="chip" data-t="${esc(x.text)}">${esc(x.text)}</button>`).join("")||`<span style="color:var(--wa-dim);font-size:12px;padding:5px 2px">Type any reply below: Hinglish, Hindi, Marathi…</span>`;
+  document.querySelectorAll("#dChips .chip").forEach(b=>b.onclick=()=>b.dataset.v?api("/api/voice/sample",{id:b.dataset.v}):debtor(cur,b.dataset.t));
 }
 
 /* ---------------- right rail ---------------- */
@@ -567,6 +591,26 @@ function setBusy(b){busy=b;$("next").disabled=b||playing;$("agentsCard").classLi
 const owner=t=>api("/api/owner",{text:t});
 const debtor=(id,t)=>{cur=id;return api("/api/debtor",{debtor_id:id,text:t})};
 $("ownerForm").onsubmit=e=>{e.preventDefault();const t=$("ownerIn").value.trim();$("ownerIn").value="";if(t)owner(t)};
+/* ---------------- voice notes (debtor side) ---------------- */
+let rec=null,recT=null;
+async function toggleRec(){
+  if(rec){rec.stop();return}
+  if(busy)return;
+  let stream;try{stream=await navigator.mediaDevices.getUserMedia({audio:true})}catch{return notice("Microphone permission is needed for a voice note.")}
+  const type=MediaRecorder.isTypeSupported("audio/webm;codecs=opus")?"audio/webm;codecs=opus":"";
+  const chunks=[],r=new MediaRecorder(stream,type?{mimeType:type}:{});rec=r;const t0=Date.now(),who=cur;
+  r.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+  r.onstop=async()=>{clearInterval(recT);stream.getTracks().forEach(t=>t.stop());rec=null;
+    $("dMic").classList.remove("rec");$("dMic").textContent="🎤";$("dIn").placeholder="Reply as the debtor (any language)…";
+    const blob=new Blob(chunks,{type:r.mimeType||"audio/webm"});if(Date.now()-t0<700||!blob.size)return notice("Hold on a little longer: that voice note was empty.");
+    const fmt=/ogg/.test(blob.type)?"ogg":/mp4/.test(blob.type)?"mp4":"webm";
+    setBusy(true);
+    try{const res=await fetch(`/api/voice?debtor=${encodeURIComponent(who)}&fmt=${fmt}`,{method:"POST",body:blob});const j=await res.json();
+      if(j.error){setBusy(false);return notice(j.message||j.error)}S=j}catch(e){setBusy(false);return notice("Could not send the voice note.")}
+    await render();setBusy(false)};
+  r.start();$("dMic").classList.add("rec");$("dMic").textContent="■";
+  recT=setInterval(()=>{const s=Math.round((Date.now()-t0)/1000);$("dIn").placeholder=`Recording… ${s}s (tap ■ to send)`;if(s>=30)r.stop()},250)}
+$("dMic").onclick=toggleRec;
 $("dForm").onsubmit=e=>{e.preventDefault();const t=$("dIn").value.trim();$("dIn").value="";if(t)debtor(cur,t)};
 $("smsForm").onsubmit=e=>{e.preventDefault();api("/api/sms",{text:$("smsIn").value})};
 const MESSY=["UPI/CR/412345/RAMESH K/HDFC Rs 42000.00 credited on 10-12-2026","A/c XX4521 credited INR 5,000 UPI Ref 6612 from VPA laxmi.iyer@okaxis","Rs.10,000.00 credited to a/c XX4521 by NEFT-IYER STORES-CHN on 06-12-26","INR 30,000.00 credited to A/c XX4521 on 06-12-26 by IMPS from SHARMA TRADERS","Your a/c is debited Rs 2,500 for electricity bill"];
