@@ -12,6 +12,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY munshi ./munshi
 COPY samples ./samples
+COPY data ./data
 
 RUN useradd --create-home --shell /usr/sbin/nologin munshi
 USER munshi

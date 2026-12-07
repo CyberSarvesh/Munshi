@@ -104,8 +104,11 @@ def speak(text: str, lang: str = "hi-IN") -> bytes | None:
     if not res or "audioContent" not in res:
         return None
     audio = base64.b64decode(res["audioContent"])
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(audio)
+    try:                                      # a read-only container still plays it, it just is not cached
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(audio)
+    except OSError as e:
+        log.warning("could not cache speech audio: %s", type(e).__name__)
     events.emit("voice", op="speak", engine="google", n=len(text))
     return audio
 
