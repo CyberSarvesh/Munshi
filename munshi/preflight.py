@@ -253,6 +253,9 @@ def check_walkthrough(runner) -> None:
                 new = " ".join(m["text"] for m in st["owner_chat"][seen:])
                 seen = len(st["owner_chat"])
                 missing = [w for w in must if w not in new]
+                if "samajh nahi paya" in new:          # the LLM never answered; the parser stepped in
+                    say("warn", name, "the agent's LLM did not answer, so the command parser replied")
+                    continue
                 say("fail" if missing else "warn" if dt > budget else "ok", name,
                     f"missing {missing}: {new[-160:]!r}" if missing else f"{dt:.1f} s")
         say("ok" if total < 40 else "warn", "Whole walkthrough", f"{total:.1f} s of waiting on the server")
