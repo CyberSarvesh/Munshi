@@ -276,6 +276,15 @@ def _llm_draft(decision: Decision, debtor: Debtor, ctx: dict) -> str | None:
     return llm.chat(system, user)
 
 
+# Drafts an LLM wrote (and the checks passed), by text -> "sie" or "external". Anything else is a template.
+# Keyed by the text, not the customer, so one visitor's re-draft never relabels another visitor's card.
+LLM_WRITTEN: dict[str, str] = {}
+
+
+def written_by(text: str) -> str:
+    return LLM_WRITTEN.get(text, "template")
+
+
 def draft(decision: Decision, debtor: Debtor, ctx: dict) -> str:
     if decision.tone in (Tone.PAUSE, Tone.ESCALATE):
         return ""
@@ -286,7 +295,10 @@ def draft(decision: Decision, debtor: Debtor, ctx: dict) -> str:
             out = out.strip()
             why = check_draft(out, decision.tone, ctx)
             if why is None:
-                events.emit("draft", source="llm", debtor=debtor.id)
+                if len(LLM_WRITTEN) > 2000:
+                    LLM_WRITTEN.clear()
+                LLM_WRITTEN[out] = llm.backend()
+                events.emit("draft", source="llm", debtor=debtor.id, via=LLM_WRITTEN[out])
                 return out
             log.warning("LLM draft for %s rejected (%s); using template", debtor.id, why)
             events.emit("draft", source="template", debtor=debtor.id, reason=why)

@@ -503,7 +503,7 @@ const AGENTS=[
  ["grd","🛡️","Guardian","Checks every draft"],
  ["gate","🚦","Credit Gate","History before new credit"],
 ];
-const PREFIX={autopilot:"str",reader:"read",intent:"neg",action:"neg",ledger:"prom",reconciler:"rec",strategist:"str",brief:"str",guardian:"grd",credit_gate:"gate",agent:"own"};
+const PREFIX={autopilot:"str",reader:"read",intent:"neg",action:"neg",negotiator:"neg",ledger:"prom",reconciler:"rec",strategist:"str",brief:"str",guardian:"grd",credit_gate:"gate",agent:"own"};
 const NAME={own:"Owner Agent",read:"Reader",neg:"Negotiator",prom:"Promise Ledger",rec:"Reconciler",str:"Strategist",grd:"Guardian",gate:"Credit Gate"};
 $("agents").innerHTML=AGENTS.map(([id,ic,n,s])=>`<div class="ag" id="ag-${id}"><div class="ic">${ic}</div><div><b>${n}</b><small>${s}</small></div></div>`).join("");
 const agTimers={};

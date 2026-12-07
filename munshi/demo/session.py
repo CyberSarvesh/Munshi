@@ -128,6 +128,9 @@ class DemoSession:
         self.items = list(brief.chase)
         self._say(text)
         self._t(f"brief -> {len(brief.chase)} drafts, {len(brief.owner_only)} owner-only")
+        for d in brief.chase:
+            if negotiator.written_by(d.draft) != "template":
+                self._t(f"negotiator -> {d.debtor_id} draft worded by an LLM on SIE, facts checked")
 
     def _find(self, query: str) -> Decision | None:
         q = query.strip().lower()
@@ -204,7 +207,8 @@ class DemoSession:
         lines += [("🧠 " + e[8:]) if e.startswith("Memory: ") else f"- {e}" for e in d.evidence]
         lines.append("")
         if d.tone in (Tone.WARM, Tone.FIRM, Tone.PLAN):
-            lines += ["Draft:", f"_{d.draft}_", "", "Reply **1** to send · **2** to edit · **3** to skip"]
+            lines += [self._draft_label(d.draft), f"_{d.draft}_", "",
+                      "Reply **1** to send · **2** to edit · **3** to skip"]
             self.focus = {"kind": "draft", "did": d.debtor_id}
         elif d.tone == Tone.FORMAL:
             lines += ["🔒 **Owner approval required.** Friendly aur firm messages kaam nahi aaye.", "",
@@ -218,6 +222,15 @@ class DemoSession:
                       "paise ki baat baad mein."]
         self._say("\n".join(lines))
         self._t(f"strategist -> {d.debtor_id} {d.tone.value}")
+
+    @staticmethod
+    def _draft_label(text: str) -> str:
+        by = negotiator.written_by(text)
+        if by == "sie":
+            return "Draft (worded by Gemma on SIE · amount, invoice and date checked against the books):"
+        if by == "external":
+            return "Draft (worded by an LLM · amount, invoice and date checked against the books):"
+        return "Draft:"
 
     # ------------------------------------------------------------ owner actions
     def _send(self, did: str, approved: bool = False) -> None:

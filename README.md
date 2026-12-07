@@ -38,7 +38,7 @@ Munshi is a team of AI agents that does what a trusted *munshi* (accountant) use
 | 🤝 **Promise Ledger** | Turns every *"Friday tak bhej dunga"* into a dated commitment and gives each debtor a **Promise Reliability Score** — how often they actually keep their word. Feeds a 7-day cash forecast. |
 | 🔁 **Reconciler** | Matches incoming UPI / bank SMS credits (`UPI/CR/RAMESH K`) to the right debtor and invoice, so Munshi **never chases someone who already paid**. |
 | 🧠 **Strategist** | Picks a tone per debtor — *warm · firm · instalment plan · pause · escalate* — and shows a **"why" card** citing that debtor's history. |
-| 💬 **Negotiator** | Classifies replies with an SIE zero-shot classifier (promise · partial · paid claim · dispute · hardship · excuse · new order) and decides the next move. A dispute pauses chasing on *that amount only*. Drafts are in Hinglish, with Tamil and Marathi templates for those speakers (both still need a native speaker's review; Hindi in Devanagari is not built yet). With an LLM key an LLM can word them instead, and every such draft is fact-checked and Guardian-checked first. |
+| 💬 **Negotiator** | Classifies replies with an SIE zero-shot classifier (promise · partial · paid claim · dispute · hardship · excuse · new order) and decides the next move. A dispute pauses chasing on *that amount only*. Gemma on SIE words each draft in the customer's language (Hinglish, Hindi, Marathi, Tamil). Every draft is checked against the books (amount, invoice, date, name) and by the Guardian; if a check fails, a Hinglish, Tamil or Marathi template is used instead. The legal notice is always the template. |
 | 🛡️ **Guardian** | Blocks threatening, shaming or legally risky messages. The final rung — an **MSMED Act 45-day** notice — is drafted only when the supplier qualifies, and only the owner can send it. |
 | 🚦 **Credit Gate** | When a debtor wants more goods on credit, advises *allow / allow up to ₹X / hold* — preventing the next bad debt instead of chasing it. |
 | 🧭 **Owner Agent** | Understands anything the owner types (*"Lakshmi ko bolo 15 tareekh tak aadha de de"*) and acts with the other agents as tools: look up a customer, recall memory, draft a message, check credit, pause reminders. It runs on an SIE-hosted LLM; the LLM proposes and Munshi's rules decide. |
@@ -57,9 +57,13 @@ No new app to learn. Every morning the owner gets **"Aaj ka Hisaab"** — who pa
 
 ## How it uses Superlinked SIE
 
-Every model call in Munshi today goes to SIE. The Strategist and Guardian are explainable rules, and the
-morning drafts come from templates. An OpenAI-compatible LLM can write the drafts instead when `LLM_API_KEY` is set: that hook
-exists in `llm.py` but has not been tested yet.
+Every model call in Munshi goes to SIE, LLM included. The Strategist and Guardian are explainable rules. The
+morning drafts are worded by Gemma on SIE and then checked by code: the amount, invoice id, date and customer name
+must match the books, no other customer may be named, and the Guardian must pass it. A draft that fails any check is
+replaced by a template, and the card says which you are looking at ("worded by Gemma on SIE" or plain "Draft").
+The legal notice is never written by a model. `MUNSHI_LLM_DRAFTS=false` turns LLM drafts off; `LLM_BASE_URL` /
+`LLM_API_KEY` would send them to an outside OpenAI-compatible endpoint instead (not needed). The Debtor Gym always
+uses the templates, so its numbers stay deterministic.
 
 | SIE primitive | Model (default) | Munshi capability |
 |---|---|---|
@@ -70,6 +74,7 @@ exists in `llm.py` but has not been tested yet.
 | **Extract** (speech) | `openai/whisper-large-v3-turbo` | Debtors' WhatsApp **voice notes** become text, with the debtor's language as a hint |
 | **Extract** (NER) | `urchade/gliner_multi-v2.1` | Facts in a reply: which invoice a dispute or "already paid" is about, people and shops named (`munshi/facts.py`) |
 | **Generate** (chat + tool calls) | `google/gemma-4-31B-it` | The **Owner Agent**: reads the owner's message, plans, and calls Munshi's tools (2–6 s a turn) |
+| **Generate** (chat) | `google/gemma-4-31B-it` | Customers' messages in their own language, fact-checked before use |
 
 GLiNER finds invoice references ("INV-505", "bill no 303"), people and shops well, also inside Hindi, Marathi and
 Tamil sentences. It misses Hinglish money ("20 hazaar"), so money comes from a rule that only counts a number with
@@ -157,8 +162,8 @@ reminder to everyone who owes money every few days. Same personas, same 30 days 
 The money comes back either way; the difference is what it costs the relationship. (Scripted personas,
 deterministic. The 43% is capped by the dispute, the ghost and the hardship case, which nobody should chase.)
 
-Want harder debtors? `python -m munshi.gym --llm-personas` lets an LLM word the debtors' replies (needs
-`LLM_API_KEY`). What each debtor means, and whether they really pay, is still decided by the hidden script, so the
+Want harder debtors? `python -m munshi.gym --llm-personas` lets an LLM (Gemma on SIE) word the debtors'
+replies. What each debtor means, and whether they really pay, is still decided by the hidden script, so the
 money outcome does not change; only the wording does, and the run prints how many replies the LLM really wrote.
 The default stays scripted and deterministic, and the tests never use the LLM.
 
@@ -261,7 +266,7 @@ munshi/
 │   ├── events.py         # in-process event bus behind the demo's live log
 │   ├── promises.py       # Hinglish promise parsing + reliability score
 │   ├── memory.py         # relationship memory (encode → rerank)
-│   ├── llm.py            # optional draft-writing LLM (OpenAI-compatible; untested)
+│   ├── llm.py            # the draft-writing LLM: Gemma on SIE (or an outside OpenAI-compatible endpoint)
 │   ├── fmt.py            # Indian digit grouping (₹3,67,000)
 │   ├── mock_data.py      # Hinglish debtors, invoices, promises, SMS
 │   ├── brief.py          # "Aaj ka Hisaab" owner brief

@@ -83,10 +83,15 @@ def test_year_and_invoice_digits_are_not_amounts():
     assert negotiator.check_draft(ok, Tone.WARM, {**CTX, "invoices": "INV-1001"}) is None
 
 
-def test_llm_off_by_default_even_with_a_key(monkeypatch):
+def test_llm_drafts_are_on_by_default_and_need_an_llm(monkeypatch):
+    from types import SimpleNamespace
+    assert negotiator.settings.llm_drafts is True or __import__("os").getenv("MUNSHI_LLM_DRAFTS")
+    monkeypatch.setattr(negotiator, "settings", SimpleNamespace(llm_drafts=True))
+    monkeypatch.setattr(llm, "available", lambda: False)
+    assert negotiator.llm_enabled() is False                 # no SIE and no outside key: templates
+    monkeypatch.setattr(negotiator, "settings", SimpleNamespace(llm_drafts=False))
     monkeypatch.setattr(llm, "available", lambda: True)
-    assert negotiator.settings.llm_drafts is False
-    assert negotiator.llm_enabled() is False
+    assert negotiator.llm_enabled() is False                 # MUNSHI_LLM_DRAFTS=false: templates
 
 
 def test_gym_forces_templates(monkeypatch):
@@ -115,3 +120,33 @@ def test_chat_never_raises_and_returns_none(monkeypatch):
 def test_pipeline_drafts_stay_templates_without_llm():
     p = Pipeline(copy.deepcopy(m.DEBTORS), copy.deepcopy(m.INVOICES), copy.deepcopy(m.PROMISES), "T")
     assert all(d.draft for d in p.decisions(m.TODAY) if d.tone in (Tone.WARM, Tone.FIRM, Tone.PLAN))
+
+
+def test_drafts_go_to_sie_when_no_outside_llm_is_set(monkeypatch):
+    from munshi import sie
+    seen = {}
+
+    def fake(messages, tools=None, model=None, **k):
+        seen.update(model=model, system=messages[0]["content"])
+        return {"content": "<think>hmm</think> Ramesh ji, ₹42,000 (INV-101) pending hai."}
+    monkeypatch.setattr(llm, "_external", lambda: False)
+    monkeypatch.setattr(sie, "mode", lambda: "live")
+    monkeypatch.setattr(sie, "_sie", lambda: object())
+    monkeypatch.setattr(sie, "chat", fake)
+    llm._cache.clear()
+    assert llm.backend() == "sie"
+    assert llm.chat("sys", "user") == "Ramesh ji, ₹42,000 (INV-101) pending hai."
+    assert seen["model"] == llm.settings.draft_model
+    monkeypatch.setattr(sie, "chat", lambda *a, **k: None)
+    llm._cache.clear()
+    assert llm.chat("sys", "user") is None                   # SIE did not answer: the caller uses the template
+
+
+def test_the_card_says_who_worded_the_draft(monkeypatch):
+    from munshi.demo.session import DemoSession
+    s = DemoSession()                                        # offline: template drafts
+    s.owner_text("why 1")
+    assert "\nDraft:\n" in s.owner_chat[-1]["text"]
+    monkeypatch.setitem(negotiator.LLM_WRITTEN, s.items[0].draft, "sie")
+    s.owner_text("why 1")
+    assert "worded by Gemma on SIE" in s.owner_chat[-1]["text"]

@@ -27,6 +27,7 @@ def fake_openai(monkeypatch):
     FakeOpenAI.calls, FakeOpenAI.fail = 0, False
     monkeypatch.setitem(sys.modules, "openai", types.SimpleNamespace(OpenAI=FakeOpenAI))
     monkeypatch.setattr(llm, "available", lambda: True)
+    monkeypatch.setattr(llm, "_external", lambda: True)          # these tests are about the outside endpoint
     llm._cache.clear()
     yield
     llm._cache.clear()
@@ -46,7 +47,8 @@ def test_cache_is_bounded():
     for i in range(llm.CACHE_SIZE + 50):
         llm.chat("s", f"question {i}")
     assert len(llm._cache) == llm.CACHE_SIZE
-    assert ("s", "question 0", 0.4) not in llm._cache and ("s", f"question {llm.CACHE_SIZE + 49}", 0.4) in llm._cache
+    assert ("external", "s", "question 0", 0.4) not in llm._cache
+    assert ("external", "s", f"question {llm.CACHE_SIZE + 49}", 0.4) in llm._cache
 
 
 def test_a_failure_returns_none_and_is_not_remembered():

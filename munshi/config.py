@@ -28,12 +28,15 @@ class Settings:
     google_credentials: str | None = os.getenv("GOOGLE_APPLICATION_CREDENTIALS") or None
     google_tts_voice: str | None = os.getenv("GOOGLE_TTS_VOICE") or None   # e.g. hi-IN-Neural2-A
 
-    # Planner / negotiator LLM (any OpenAI-compatible endpoint, or SIE generate)
+    # The LLM that words customers' messages: an SIE-hosted model by default. Set LLM_BASE_URL / LLM_API_KEY only
+    # to use an outside OpenAI-compatible endpoint instead.
     llm_base_url: str | None = os.getenv("LLM_BASE_URL") or None
     llm_api_key: str | None = os.getenv("LLM_API_KEY") or None
-    llm_model: str = os.getenv("LLM_MODEL", "gpt-4o-mini")
-    # Off by default: drafts are templates unless this is true AND an LLM key is set.
-    llm_drafts: bool = os.getenv("MUNSHI_LLM_DRAFTS", "false").lower() == "true"
+    llm_model: str = os.getenv("LLM_MODEL", "gpt-4o-mini")                      # outside endpoint only
+    draft_model: str = os.getenv("MUNSHI_DRAFT_MODEL", agent_model)              # on SIE
+    # On by default: every LLM draft is fact-checked against the ledger and Guardian-checked, and the template is
+    # used whenever a check fails or no LLM answers. false = templates only.
+    llm_drafts: bool = os.getenv("MUNSHI_LLM_DRAFTS", "true").lower() == "true"
     llm_timeout: float = float(os.getenv("MUNSHI_LLM_TIMEOUT", "8"))
 
     # Business profile - drives the legal escalation rules
