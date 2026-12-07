@@ -22,7 +22,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from .. import events, sie, whatsapp
+from .. import events, sie, voice, whatsapp
 from . import compare as compare_mod
 from .session import KHATA, SAMPLES, DemoSession
 
@@ -219,10 +219,18 @@ class Handler(BaseHTTPRequestHandler):
         self._set_sid = None
         if self.path == "/api/events":
             return self._events()
-        m = re.fullmatch(r"/samples/([\w-]+\.png)", self.path)
+        m = re.fullmatch(r"/samples/((?:voice/)?[\w-]+\.(png|mp3))", self.path)
         if m and (SAMPLES / m.group(1)).is_file():
             body = (SAMPLES / m.group(1)).read_bytes()
-            return self._send(body, "image/png", {"Cache-Control": "max-age=3600"})
+            return self._send(body, "image/png" if m.group(2) == "png" else "audio/mpeg", {"Cache-Control": "max-age=3600"})
+        if self.path == "/api/voice/brief":
+            sid, entry = self._session()
+            with entry.lock, events.bind(sid):
+                text = entry.session.spoken_brief()
+                audio = voice.speak(text) if text else None
+            if not audio:
+                return self._json({"error": "no voice", "message": "Text-to-speech is not set up (GOOGLE_API_KEY)."}, 404)
+            return self._send(audio, "audio/mpeg", {"Cache-Control": "no-store"})
         if self.path == "/api/state":
             sid, entry = self._session()
             return self._json(self._state(sid, entry))
@@ -279,6 +287,31 @@ class Handler(BaseHTTPRequestHandler):
         notice = WA.inbound(params.get("From"), params.get("Body", ""), debtors, deliver)
         self._send(whatsapp.twiml(notice), "text/xml; charset=utf-8")
 
+    def _voice_note(self) -> None:
+        """POST /api/voice?debtor=d1&fmt=webm with the raw recording as the body (the browser's MediaRecorder)."""
+        self._set_sid = None
+        n = int(self.headers.get("Content-Length") or 0)
+        if n <= 0 or n > voice.MAX_AUDIO:
+            return self._json({"error": "bad size", "message": "Voice note is empty or too long."}, 413)
+        audio = self.rfile.read(n)
+        did, fmt = parse_qs_one(self.path, "debtor"), parse_qs_one(self.path, "fmt") or "webm"
+        if fmt not in ("webm", "ogg", "wav", "mp3", "mp4", "m4a"):
+            return self._json({"error": "bad format"}, 400)
+        sid, entry = self._session()
+        if STORE.is_shared(entry):
+            return self._json({"error": "busy", "message": "The demo is full right now. Try again in a minute."}, 503)
+        S = entry.session
+        if did not in {d.id for d in S.debtors}:
+            return self._json({"error": "bad debtor"}, 400)
+        with entry.lock, events.bind(sid):
+            try:
+                S.debtor_voice(did, audio, fmt)
+            except Exception as e:                           # never crash a live demo
+                S._say(f"⚠️ Kuch gadbad hui: {type(e).__name__}. Dobara try karein.")
+                S._t(f"error -> {type(e).__name__}: {str(e)[:120]}")
+            state = {**S.state(), "gym": GYM}
+        return self._json(state)
+
     def _send(self, body: bytes, ctype: str, extra: dict | None = None) -> None:
         self._headers(200, ctype, len(body), extra)
         self.wfile.write(body)
@@ -287,6 +320,8 @@ class Handler(BaseHTTPRequestHandler):
         self._set_sid = None
         if self.path == "/twilio/inbound":
             return self._twilio_inbound()
+        if self.path.split("?")[0] == "/api/voice":
+            return self._voice_note()
         n = int(self.headers.get("Content-Length") or 0)
         if n > MAX_BODY:
             return self._json({"error": "too large"}, 413)
@@ -323,6 +358,10 @@ class Handler(BaseHTTPRequestHandler):
                     S.fast_forward()
                 elif self.path == "/api/sms":
                     S.sms(text)
+                elif self.path == "/api/voice/sample":
+                    smp = voice.sample(str(data.get("id", "")))
+                    if smp:
+                        S.debtor_voice(smp[0]["debtor"], smp[1], "mp3", f"/samples/voice/{smp[0]['id']}.mp3")
                 else:
                     return self._json({"error": "not found"}, 404)
             except Exception as e:                           # never crash a live demo

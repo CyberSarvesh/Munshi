@@ -14,7 +14,7 @@ from datetime import timedelta
 
 from pathlib import Path
 
-from .. import events, sie
+from .. import events, sie, voice
 from .. import mock_data as m
 from ..agents import credit_gate, guardian, negotiator, reader
 from ..agents.strategist import SILENCE_DAYS
@@ -89,8 +89,11 @@ class DemoSession:
         self.owner_chat.append({"who": who, "text": text, "time": self._clock(), **extra})
 
     def _to_debtor(self, did: str, text: str, who: str = "business", tone: Tone | None = None,
-                   expect_reply: bool = True) -> None:
-        self.debtor_chats[did].append({"who": who, "text": text, "time": self._clock()})
+                   expect_reply: bool = True, voice_note: dict | None = None) -> None:
+        msg = {"who": who, "text": text, "time": self._clock()}
+        if voice_note:
+            msg["voice"] = voice_note                # {"src": sample audio or None, "engine": "sie" | ...}
+        self.debtor_chats[did].append(msg)
         if who == "business" and expect_reply:       # a thank-you starts no silence clock
             self.pipe.record_sent(did, self.day, tone)
 
@@ -103,6 +106,7 @@ class DemoSession:
 
     def _morning(self) -> None:
         brief, text, decs = self.pipe.morning(self.day)
+        self.brief = brief
         self.decs = {d.debtor_id: d for d in decs}
         self.items = list(brief.chase)
         self._say(text)
@@ -274,12 +278,30 @@ class DemoSession:
         self._say(f"✅ {deb.name} ko bhej diya. Invoice pause hi rahega jab tak dispute close na ho.")
 
     # ------------------------------------------------------------ debtor side
-    def debtor_text(self, did: str, text: str) -> None:
+    def debtor_voice(self, did: str, audio: bytes, fmt: str = "webm", src: str | None = None) -> None:
+        """A voice note from a debtor: SIE Whisper writes it down, then it is handled like a typed reply."""
+        deb = self._deb(did)
+        text, engine = voice.transcribe(audio, fmt, deb.language)
+        if not text:
+            self._t("voice -> could not transcribe (SIE and Google unavailable)")
+            self._to_debtor(did, "🎤 Voice note", "debtor", voice_note={"src": src, "engine": ""})
+            return self._say(f"🎤 {deb.name} ne voice note bheja, par abhi main use sun nahi paaya. "
+                             "Aap khud sun lein; maine kuch assume nahi kiya.")
+        self._t(f"voice -> {engine}: \"{text}\"")
+        self.debtor_text(did, text, voice_note={"src": src, "engine": engine})
+
+    def spoken_brief(self) -> str:
+        brief = getattr(self, "brief", None)
+        if brief is None:
+            return ""
+        return voice.spoken_brief(brief, {d.id: d.name for d in self.debtors}, OWNER.split()[0])
+
+    def debtor_text(self, did: str, text: str, voice_note: dict | None = None) -> None:
         text = text.strip()
         if not text:
             return
         deb = self._deb(did)
-        self._to_debtor(did, text, "debtor")
+        self._to_debtor(did, text, "debtor", voice_note=voice_note)
         out = self.pipe.handle_reply(did, text, self.day)
         self._t(f"intent -> {out.intent.value}")
         if out.facts is not None:
@@ -462,4 +484,7 @@ class DemoSession:
         return {"sie": sie.mode(), "day": f"{self.day:%a %d %b}", "owner": OWNER, "business": BUSINESS, "owner_chat": self.owner_chat,
                 "debtor_chats": self.debtor_chats, "debtors": rows, "trace": self.trace[-40:], "trace_n": len(self.trace),
                 "total_owed": sum(i.outstanding for i in self.invoices),
-                "replies": [{"debtor_id": a, "text": b} for a, b, _ in m.REPLIES]}
+                "replies": [{"debtor_id": a, "text": b} for a, b, _ in m.REPLIES],
+                "voice": {"mic": sie.mode() == "live" or voice.google_available(),
+                          "samples": voice.available_samples(),
+                          "brief": bool(self.spoken_brief()) and voice.can_speak(self.spoken_brief())}}

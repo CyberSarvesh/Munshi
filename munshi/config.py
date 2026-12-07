@@ -19,6 +19,12 @@ class Settings:
     rerank_model: str = os.getenv("MUNSHI_RERANK_MODEL", "Qwen/Qwen3-Reranker-0.6B")
     extract_model: str = os.getenv("MUNSHI_EXTRACT_MODEL", "urchade/gliner_multi-v2.1")
     ocr_model: str = os.getenv("MUNSHI_OCR_MODEL", "zai-org/GLM-OCR")
+    stt_model: str = os.getenv("MUNSHI_STT_MODEL", "openai/whisper-large-v3-turbo")
+    # Google Cloud, optional: text-to-speech for the spoken brief, and a speech-to-text fallback when SIE is down.
+    # Either an API key restricted to those two APIs, or a service-account key file (needs google-auth).
+    google_api_key: str | None = os.getenv("GOOGLE_API_KEY") or None
+    google_credentials: str | None = os.getenv("GOOGLE_APPLICATION_CREDENTIALS") or None
+    google_tts_voice: str | None = os.getenv("GOOGLE_TTS_VOICE") or None   # e.g. hi-IN-Neural2-A
 
     # Planner / negotiator LLM (any OpenAI-compatible endpoint, or SIE generate)
     llm_base_url: str | None = os.getenv("LLM_BASE_URL") or None

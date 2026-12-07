@@ -234,3 +234,25 @@ def test_forked_sessions_are_independent_of_each_other_and_the_template():
 def test_default_bind_is_loopback():
     import inspect
     assert inspect.signature(server.build_server).parameters["host"].default == "127.0.0.1"
+
+
+def test_voice_note_upload_and_limits(port, monkeypatch):
+    from munshi import sie as sie_mod
+    monkeypatch.setattr(sie_mod, "transcribe", lambda audio, fmt, lang: "Bhai 10 tareekh ko pakka bhej dunga")
+    v = Visitor(port)
+    v.call("GET", "/")
+    st, body = v.call("POST", "/api/voice?debtor=d1&fmt=webm", raw=b"\x1a\x45\xdf\xa3 fake webm")
+    assert st == 200 and body["debtor_chats"]["d1"][-1]["voice"]["engine"] == "sie"
+    assert "promise kiya hai" in body["owner_chat"][-1]["text"]
+    assert v.call("POST", "/api/voice?debtor=zz&fmt=webm", raw=b"x")[0] == 400        # unknown debtor
+    assert v.call("POST", "/api/voice?debtor=d1&fmt=exe", raw=b"x")[0] == 400         # unknown format
+    assert v.call("POST", "/api/voice?debtor=d1&fmt=webm", raw=b"")[0] == 413         # empty
+
+
+def test_spoken_brief_without_google_is_a_clean_404(port, monkeypatch):
+    from munshi import voice
+    monkeypatch.setattr(voice, "speak", lambda text, lang="hi-IN": None)
+    v = Visitor(port)
+    v.call("GET", "/")
+    st, body = v.call("GET", "/api/voice/brief")
+    assert st == 404 and "GOOGLE_API_KEY" in body["message"]

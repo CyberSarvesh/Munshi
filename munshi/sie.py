@@ -204,6 +204,40 @@ def ocr(image_bytes: bytes, fmt: str = "png") -> str:
     return text
 
 
+_stt_cache: dict[str, tuple[str, int]] = {}
+WHISPER_LANG = {"hinglish": "hi", "hi": "hi", "mr": "mr", "ta": "ta", "en": "en"}
+
+
+def transcribe(audio: bytes, fmt: str = "webm", language: str | None = None) -> str:
+    """Voice note -> text with an SIE speech model (Whisper). Empty string when SIE is not reachable.
+
+    `language` is the debtor's language (hinglish, hi, mr, ta); it is passed to Whisper as a hint so Hindi
+    speech is not written in another script. Results are cached by audio hash, like OCR.
+    """
+    key = hashlib.sha1(audio).hexdigest() + (language or "")
+    if key in _stt_cache:
+        text, ms = _stt_cache[key]
+        events.emit("sie", op="transcribe", model=settings.stt_model, n=1, ms=ms, mode="live", cached=True)
+        return text
+    client = _sie()
+    if not client:
+        return ""
+    from sie_sdk.types import Item
+    t0 = time.perf_counter()
+    opts = {"language": WHISPER_LANG[language]} if language in WHISPER_LANG else None
+    try:
+        res = client.extract(settings.stt_model, Item(audio={"data": audio, "format": fmt}), options=opts)
+    except Exception as e:
+        _fail(e)
+        return ""
+    text = ((res.get("data") or {}).get("text") or "").strip()
+    ms = round((time.perf_counter() - t0) * 1000)
+    if text:
+        _stt_cache[key] = (text, ms)
+    events.emit("sie", op="transcribe", model=settings.stt_model, n=1, ms=ms, mode=mode())
+    return text
+
+
 # ---------------------------------------------------------------- offline fallbacks
 def _bag_of_chars(text: str, dim: int = 256) -> list[float]:
     v = [0.0] * dim
