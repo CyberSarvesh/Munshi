@@ -10,10 +10,10 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 
 from . import brief as brief_mod
+from . import facts as facts_mod
 from .agents import credit_gate, guardian, negotiator, reconciler, strategist
 from .config import settings
 from .memory import RelationshipMemory
-from .promises import parse_amount
 from .schemas import Debtor, Decision, Intent, Invoice, Payment, Promise, Tone
 
 MIN_MATCH_CONFIDENCE = 0.5
@@ -26,6 +26,9 @@ class ReplyOutcome:
     action: str
     promise: Promise | None = None
     gate: credit_gate.GateResult | None = None
+    facts: facts_mod.Facts | None = None       # what the reply names: invoice, money, people (SIE extract)
+    invoice: Invoice | None = None             # the invoice a dispute or claim is about
+    requested: float = 0.0                     # money asked for in a new order (0 = not said)
 
 
 class Pipeline:
@@ -148,13 +151,22 @@ class Pipeline:
             return ReplyOutcome(intent, "No date given. Ask for a specific date.")
 
         if intent == Intent.DISPUTE:
+            f = facts_mod.read(text)
             open_inv = sorted((i for i in self.invoices if i.debtor_id == debtor_id
                                and i.outstanding > 0 and not i.disputed), key=lambda i: i.due_on)
-            if open_inv:
-                open_inv[0].disputed = True      # pause that amount only
+            mine = [i for i in self.invoices if i.debtor_id == debtor_id and i.outstanding > 0]
+            inv, why = facts_mod.which_invoice(f, mine)
+            if inv is None and open_inv:
+                inv, why = open_inv[0], "none named: the oldest open invoice"
+            elif inv is None and mine:
+                inv, why = next((i for i in mine if i.disputed), mine[0]), "none named: already under dispute"
+            if inv:
+                inv.disputed = True              # pause that amount only
             if self.memory:
                 self.memory.add(debtor_id, f"Dispute on {day}: {text}", "message")
-            return ReplyOutcome(intent, "Dispute logged. Chasing paused on that invoice.")
+            where = f"{inv.id} ({why})" if inv else "no open invoice"
+            return ReplyOutcome(intent, f"Dispute logged on {where}. Chasing paused on that invoice.",
+                                facts=f, invoice=inv)
 
         if intent == Intent.HARDSHIP:
             if self.memory:
@@ -163,11 +175,18 @@ class Pipeline:
             return ReplyOutcome(intent, "Hardship noted. Paused. Owner to call personally.")
 
         if intent == Intent.PAID_CLAIM:
-            return ReplyOutcome(intent, "Claimed paid. Hold chasing until the bank SMS is checked.")
+            f = facts_mod.read(text)
+            mine = [i for i in self.invoices if i.debtor_id == debtor_id and i.outstanding > 0]
+            inv, _ = facts_mod.which_invoice(f, mine)
+            claim = (f" ₹{f.amounts[0]:,.0f}" if f.amounts else "") + (f" on {inv.id}" if inv else "")
+            return ReplyOutcome(intent, f"Claimed paid{claim}. Hold chasing until the bank SMS is checked.",
+                                facts=f, invoice=inv)
 
         if intent == Intent.NEW_ORDER:
-            gate = credit_gate.evaluate(debtor, self.invoices, self.promises,
-                                        parse_amount(text) or 0.0, day)
-            return ReplyOutcome(intent, f"Credit Gate: {gate.verdict.value}", gate=gate)
+            f = facts_mod.read(text)
+            requested = f.amounts[0] if f.amounts else 0.0       # "30 bag" is a quantity, not ₹30
+            gate = credit_gate.evaluate(debtor, self.invoices, self.promises, requested, day)
+            return ReplyOutcome(intent, f"Credit Gate: {gate.verdict.value}", gate=gate,
+                                facts=f, requested=requested)
 
         return ReplyOutcome(intent, "Stalling. Keep the current plan and follow up.")

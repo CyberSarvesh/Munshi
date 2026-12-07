@@ -54,6 +54,9 @@ def evaluate(debtor: Debtor, invoices: list[Invoice], promises: list[Promise],
     ev.append(f"Credit cap Rs {inr(cap)}")
     if headroom <= 0:
         return GateResult(Verdict.HOLD, 0, "Already at the credit cap.", ev)
+    if requested <= 0:                       # they did not say how much: give the owner the ceiling, not "₹0"
+        return GateResult(Verdict.LIMIT, headroom,
+                          f"Amount not given. Up to Rs {inr(headroom)} fits under the cap.", ev)
     if headroom >= requested:
         return GateResult(Verdict.ALLOW, requested, "Within the credit cap.", ev)
     return GateResult(Verdict.LIMIT, headroom,

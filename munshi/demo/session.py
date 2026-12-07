@@ -282,6 +282,8 @@ class DemoSession:
         self._to_debtor(did, text, "debtor")
         out = self.pipe.handle_reply(did, text, self.day)
         self._t(f"intent -> {out.intent.value}")
+        if out.facts is not None:
+            self._t(f"extract -> {out.facts.summary()}")
         self._t(f"action -> {out.action}")
         name = deb.name
 
@@ -292,7 +294,7 @@ class DemoSession:
             self._say(f"🤝 {name.split()[0]} ji ne **{p.due_on:%d %b}** ka promise kiya hai (₹{inr(amt)}). "
                       f"Main {p.due_on.day} tareekh ko check karunga. Tab tak koi reminder nahi.")
         elif out.intent == Intent.DISPUTE:
-            inv = next((i for i in self.invoices if i.debtor_id == did and i.disputed), None)
+            inv = out.invoice or next((i for i in self.invoices if i.debtor_id == did and i.disputed), None)
             note = ""
             if self.pipe.memory:
                 rec = self.pipe.memory.recall(did, "short supply dispute bags arrived", k=2)
@@ -307,9 +309,12 @@ class DemoSession:
             self._say(f"🕊️ {name} ke ghar mein takleef lag rahi hai. Maine reminders **band** kar diye hain. "
                       "Ek personal call karein -- paise ki baat baad mein.")
         elif out.intent == Intent.PAID_CLAIM:
-            self._say(f"🔎 {name} ka kehna hai paisa bhej diya. Bank SMS check hone tak reminders **band**.")
+            f, inv = out.facts, out.invoice
+            bits = ([f"₹{inr(f.amounts[0])}"] if f and f.amounts else []) + ([inv.id] if inv else [])
+            claim = f" ({', '.join(bits)})" if bits else ""
+            self._say(f"🔎 {name} ka kehna hai paisa bhej diya{claim}. Bank SMS check hone tak reminders **band**.")
         elif out.intent == Intent.NEW_ORDER and out.gate:
-            self._gate_card(deb, out.gate, parse_amount(text) or 0.0, did)
+            self._gate_card(deb, out.gate, out.requested, did)
         else:
             self._say(f"ℹ️ {name}: _{text}_\nIntent: {out.intent.value}. Plan wahi rahega.")
 
@@ -325,7 +330,8 @@ class DemoSession:
         else:
             body = f"⛔ **HOLD -- pehle purana baaki clear karein.** {gate.reason}"
         self._t(f"credit_gate -> {g.value} limit={inr(gate.limit)}")
-        self._say(f"🚦 **Credit Gate -- {deb.name} ko ₹{inr(requested)} aur chahiye**\n{ev}\n\n{body}")
+        ask = f"₹{inr(requested)} aur chahiye" if requested > 0 else "aur maal chahiye (amount nahi bataya)"
+        self._say(f"🚦 **Credit Gate -- {deb.name} ko {ask}**\n{ev}\n\n{body}")
 
     # ------------------------------------------------------------ khata photo (Reader)
     def khata_photo(self) -> None:
