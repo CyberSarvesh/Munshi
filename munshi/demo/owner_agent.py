@@ -78,6 +78,18 @@ TOOLS = [
 ]
 
 
+# The owner's own words must say "send" or "yes" before anything goes out. The model's reading of the
+# conversation is not enough: a question like "Lakshmi ka kitna baaki?" never approves Ramesh's draft.
+APPROVE_RE = re.compile(
+    r"(?<!\w)(haan|haa|han|ha|hanji|haanji|yes|yep|ok|okay|theek|thik|send|bhej|bhejo|bhejdo|chalega|done|"
+    r"kar do|kardo|go ahead|approve|pakka)(?!\w)|हाँ|हां|भेज|ठीक|पाठव|சரி|அனுப்பு|ஆமா", re.I)
+NOT_APPROVAL_RE = re.compile(r"\?|(?<!\w)(mat|nahi|nahin|na|no|don'?t|ruko|wait|cancel)(?!\w)|मत|नहीं|नको|வேண்டாம்", re.I)
+
+
+def owner_approved(text: str) -> bool:
+    return bool(APPROVE_RE.search(text or "")) and not NOT_APPROVAL_RE.search(text or "")
+
+
 class OwnerAgent:
     def __init__(self, session) -> None:
         self.s = session
@@ -105,9 +117,16 @@ class OwnerAgent:
             who = self.s._deb(f["did"]).name if f.get("did") else ""
             lines.append(f"On the owner's screen now: {f['kind']} card {('for ' + who) if who else ''}".strip())
         lines.append("Customers: " + "; ".join(
-            f"{d.id} {d.name} owes ₹{inr(self._owed(d.id))}, plan {self.s.decs[d.id].tone.value if d.id in self.s.decs else '-'}"
+            f"{d.id} {d.name} owes ₹{inr(self._owed(d.id))}, plan {self._plan(d.id)}"
             f"{', ' + self.s.status[d.id] if self.s.status.get(d.id) else ''}" for d in self.s.debtors))
         return "\n".join(lines)
+
+    def _plan(self, did: str) -> str:
+        dec = self.s.decs.get(did)
+        if not dec:
+            return "-"
+        why = re.split(r"(?<=[.;])\s", dec.reason or "", maxsplit=1)[0][:90]
+        return f"{dec.tone.value} ({why})" if why else dec.tone.value
 
     # ------------------------------------------------------------ tools
     def t_list_debtors(self) -> dict:
@@ -211,6 +230,8 @@ class OwnerAgent:
             return {"refused": "The formal notice needs the owner to type APPROVE on its card."}
         if dec.tone not in TONES.values() or not dec.draft:
             return {"refused": f"There is no message to send for {d.name} (plan: {dec.tone.value})."}
+        if not owner_approved(self.owner_text):
+            return {"refused": "The owner's message does not approve sending. Ask them; send only after a clear yes."}
         seen = any(m["who"] == "munshi" and dec.draft in m["text"] for m in self.s.owner_chat[:self.turn_start])
         if not seen:
             return {"refused": "The owner has not seen this exact draft yet. Propose it first and wait."}

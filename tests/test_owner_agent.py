@@ -159,3 +159,24 @@ def test_a_model_that_only_calls_tools_is_asked_for_its_answer(script):
     steps += [call("list_debtors")] * 6 + [say("Sharma ji sabse late hain.")]
     turn(s, "Kaun sabse zyada late hai?")
     assert s.owner_chat[-1]["text"] == "Sharma ji sabse late hain."
+
+
+@pytest.mark.parametrize("text,ok", [
+    ("haan bhej do", True), ("theek hai bhejo", True), ("send it", True), ("ok", True), ("हाँ भेज दो", True),
+    ("Lakshmi ka kitna baaki hai?", False), ("bhej doon?", False), ("mat bhejo abhi", False),
+    ("nahi, ruko", False), ("Ramesh ka kya scene hai", False),
+])
+def test_send_needs_the_owners_own_yes(text, ok):
+    from munshi.demo.owner_agent import owner_approved
+    assert owner_approved(text) is ok
+
+
+def test_a_seen_draft_is_not_sent_on_an_unrelated_message(script):
+    steps, seen = script
+    s = DemoSession()
+    text = f"Ramesh ji, ₹{inr(owed(s, 'd1'))} baaki hai. Dhanyavaad"
+    steps += [call("propose_message", debtor="d1", text=text, tone="warm"), say("Draft dekh lijiye.")]
+    turn(s, "Ramesh ko likho")
+    steps += [call("send_message", debtor="d1"), say("x")]
+    turn(s, "Lakshmi ka kitna baaki hai?")
+    assert s.status.get("d1") != "sent" and "does not approve" in tool_results(seen)[-1]["refused"]
