@@ -61,12 +61,22 @@ exists in `llm.py` but has not been tested yet.
 | **Encode** | `BAAI/bge-m3` | Relationship memory; shortlisting bank-SMS payer names against debtors |
 | **Score** (rerank) | `Qwen/Qwen3-Reranker-0.6B` | Reranking memories before each decision; reranking reconciliation candidates |
 | **Score** as zero-shot classifier | `Qwen/Qwen3-Reranker-0.6B` | Reply intent detection: new intents need no retraining |
+| **Extract** (speech) | `openai/whisper-large-v3-turbo` | Debtors' WhatsApp **voice notes** become text, with the debtor's language as a hint |
 | **Extract** (NER) | `urchade/gliner_multi-v2.1` | Facts in a reply: which invoice a dispute or "already paid" is about, people and shops named (`munshi/facts.py`) |
 
 GLiNER finds invoice references ("INV-505", "bill no 303"), people and shops well, also inside Hindi, Marathi and
 Tamil sentences. It misses Hinglish money ("20 hazaar"), so money comes from a rule that only counts a number with
 a money mark (Rs, ₹, hazaar, lakh) or of 1,000 or more: "30 bag aur bhej do" is an order of unknown size, never ₹30.
 Offline only the rules run. A dispute now pauses the invoice the debtor names, not just their oldest one.
+
+**Voice.** Many shopkeepers answer with a voice note, not text. In the demo, the 🎤 button on the debtor's phone
+records one; SIE Whisper writes it down and it goes through exactly the same steps as a typed reply (intent, facts,
+Guardian, promise ledger). The agent log shows the `transcribe` call. The owner's morning brief has a **▶ Suno**
+button that reads a short Hindi version aloud (Google Text-to-Speech, optional: set `GOOGLE_API_KEY`). Audio is
+cached on disk, and `python -m munshi.voice make-samples` makes three sample voice notes (Hinglish, Marathi, Tamil)
+with saved transcripts, so the voice scene still works offline. The samples are synthetic voices; a voice note
+Munshi cannot hear is flagged to the owner, never guessed. Real voice notes would go to SIE (and to Google only if
+SIE is down), so a real deployment needs the debtor's consent for that.
 
 **See the difference live:** the demo's **🔬 SIE vs offline** button (or the S key) reads any reply twice, with SIE
 and with the offline stand-ins, side by side, with held-out samples in Hindi, Marathi and Tamil, including one that

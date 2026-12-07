@@ -193,6 +193,22 @@ def check_server(base: str):
             say("warn", "SIE vs offline panel", f"the {sample['lang']} sample no longer shows the difference: pick another")
     except (urllib.error.URLError, OSError, KeyError, IndexError) as e:
         say("fail", "SIE vs offline panel", str(e))
+    try:                                           # voice: mic needs SIE (or Google); the brief needs Google or a cached clip
+        v = http.get("/api/state").get("voice") or {}
+        say("ok" if v.get("mic") else "warn", "Voice notes (mic)",
+            "SIE Whisper" if v.get("mic") else "no SIE and no Google key: the mic button is hidden")
+        n = len(v.get("samples") or [])
+        say("ok" if n else "warn", "Sample voice notes", f"{n} ready" if n else
+            "none yet: run python -m munshi.voice make-samples (needs GOOGLE_API_KEY)")
+        if v.get("brief"):
+            t = time.perf_counter()
+            with http.opener.open(base + "/api/voice/brief", timeout=30) as r:
+                ok = r.status == 200 and len(r.read()) > 2000
+            say("ok" if ok else "fail", "Spoken brief", f"{time.perf_counter() - t:.1f} s")
+        else:
+            say("warn", "Spoken brief", "no GOOGLE_API_KEY and no cached audio: the play button is hidden")
+    except (urllib.error.URLError, OSError) as e:
+        say("fail", "Voice", str(e))
     return http
 
 
