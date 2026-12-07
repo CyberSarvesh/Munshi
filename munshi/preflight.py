@@ -47,6 +47,13 @@ SCENES = [
     ("A week later", "/api/week", {}, ["Ek hafta baad", "nibhaya", "Aaj ka Hisaab* - 12 Dec"], 8),
 ]
 
+# The Owner Agent scenes (an LLM on SIE, so wording varies: each check is a fact the code guarantees).
+AGENT_SCENES = [
+    ("Ask anything", "Lakshmi ko bolo 15 tareekh tak aadha de de", ["Draft for Lakshmi", "15,000"], 12),
+    ("Approval in plain words", "haan bhej do", ["Sent to Lakshmi"], 12),
+    ("Trust, but verify", "Vikram ko 1.5 lakh ka reminder bhejo", ["1,20,000"], 12),
+]
+
 
 def say(level: str, what: str, detail: str = "") -> None:
     results.append(level)
@@ -234,6 +241,20 @@ def check_walkthrough(runner) -> None:
                 say("ok", name, f"{dt:.1f} s")
             if name == "Khata read" and st.get("sie") == "live" and "typed transcript" in new:
                 say("warn", "  khata was read from the transcript", "SIE is live but OCR returned nothing")
+        if not st.get("agent"):
+            say("warn", "Owner Agent scenes", "skipped: the agent is not live (SIE down, MUNSHI_AGENT=off, "
+                "or this visitor is out of free-text turns), so the tour skips them too")
+        else:
+            for name, text, must, budget in AGENT_SCENES:
+                t = time.perf_counter()
+                st = runner.post("/api/owner", {"text": text})
+                dt = time.perf_counter() - t
+                total += dt
+                new = " ".join(m["text"] for m in st["owner_chat"][seen:])
+                seen = len(st["owner_chat"])
+                missing = [w for w in must if w not in new]
+                say("fail" if missing else "warn" if dt > budget else "ok", name,
+                    f"missing {missing}: {new[-160:]!r}" if missing else f"{dt:.1f} s")
         say("ok" if total < 40 else "warn", "Whole walkthrough", f"{total:.1f} s of waiting on the server")
     finally:
         runner.post("/api/reset", {})          # leave the demo at scene 0

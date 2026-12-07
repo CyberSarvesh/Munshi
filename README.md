@@ -8,6 +8,11 @@
 
 *Infer-a-Thon 2026 · Track 1: Agentic Businesses in India*
 
+### ▶ [Try the live demo: munshi-l95o.onrender.com](https://munshi-l95o.onrender.com)
+
+Press **▶ Start demo** for the 3-minute guided tour, or type anything to Munshi on the owner's phone.
+*Free hosting: if nobody has opened it for a while, the first load takes about a minute to wake up.*
+
 </div>
 
 ---
