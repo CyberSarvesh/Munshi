@@ -204,6 +204,31 @@ def ocr(image_bytes: bytes, fmt: str = "png") -> str:
     return text
 
 
+# ---------------------------------------------------------------- generate (LLM on SIE)
+def chat(messages: list[dict], tools: list[dict] | None = None, model: str | None = None,
+         temperature: float = 0.2, max_tokens: int = 700, timeout: float = 45) -> dict | None:
+    """One OpenAI-style chat completion on an SIE-hosted LLM. Returns the assistant message
+    ({"content": ..., "tool_calls": [...]}) or None when SIE is not reachable. Never raises."""
+    client = _sie()
+    if not client:
+        return None
+    model = model or settings.agent_model
+    t0 = time.perf_counter()
+    try:
+        res = client.chat_completions(model, messages, tools=tools or None, temperature=temperature,
+                                      max_tokens=max_tokens, read_timeout_s=timeout)
+    except Exception as e:                    # a slow or failed generation must not take SIE down for the rest
+        events.emit("sie", op="generate", model=model, n=len(messages),
+                    ms=round((time.perf_counter() - t0) * 1000), mode="error")
+        print(f"[munshi] SIE chat failed ({type(e).__name__}: {str(e)[:80]})")
+        return None
+    msg = res["choices"][0]["message"] if isinstance(res, dict) else res.choices[0].message
+    msg = msg if isinstance(msg, dict) else msg.model_dump()
+    events.emit("sie", op="generate", model=model, n=len(msg.get("tool_calls") or []) or 1,
+                ms=round((time.perf_counter() - t0) * 1000), mode=mode())
+    return msg
+
+
 _stt_cache: dict[str, tuple[str, int]] = {}
 WHISPER_LANG = {"hinglish": "hi", "hi": "hi", "mr": "mr", "ta": "ta", "en": "en"}
 

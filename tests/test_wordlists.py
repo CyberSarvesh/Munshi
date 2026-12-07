@@ -57,3 +57,25 @@ def test_apologies_and_sales_are_not_hardship(text):
 ])
 def test_real_grief_and_disasters_are_still_hardship(text):
     assert HARDSHIP_RE.search(text), text
+
+
+import pytest as _pytest
+from munshi.agents import guardian as _guardian
+
+
+@_pytest.mark.parametrize("text", [
+    "Lakshmi ji, மீதியை பிறகு பார்த்துக்கொள்ளலாம்.",        # "we can sort out the rest later"
+    "15 तारीख तक आधा भेज दीजिए, बाकी बाद में देख लेंगे",       # "we'll see about the rest later"
+    "बाकी नंतर बघून घेऊ, काळजी करू नका",                      # Marathi, same meaning
+])
+def test_polite_later_is_not_a_threat(text):
+    assert _guardian.check(text).ok
+
+
+@_pytest.mark.parametrize("text", [
+    "पैसे नहीं दिए तो देख लूँगा",
+    "पैसे दिले नाहीत तर बघून घेईन",
+    "பணம் தரவில்லை என்றால் உன்னைப் பார்த்துக்கொள்கிறேன்",
+])
+def test_first_person_threats_are_still_blocked(text):
+    assert "threat" in _guardian.check(text).violations

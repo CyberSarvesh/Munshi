@@ -20,6 +20,8 @@ class Settings:
     extract_model: str = os.getenv("MUNSHI_EXTRACT_MODEL", "urchade/gliner_multi-v2.1")
     ocr_model: str = os.getenv("MUNSHI_OCR_MODEL", "zai-org/GLM-OCR")
     stt_model: str = os.getenv("MUNSHI_STT_MODEL", "openai/whisper-large-v3-turbo")
+    # The owner agent's LLM, hosted on SIE (tool calling). Any SIE chat model with tool support works.
+    agent_model: str = os.getenv("MUNSHI_AGENT_MODEL", "google/gemma-4-31B-it:h100-96k-hires-out8k-no-spec")  # ~2-6 s a turn
     # Google Cloud, optional: text-to-speech for the spoken brief, and a speech-to-text fallback when SIE is down.
     # Either an API key restricted to those two APIs, or a service-account key file (needs google-auth).
     google_api_key: str | None = os.getenv("GOOGLE_API_KEY") or None

@@ -475,7 +475,7 @@ function renderChips(){
   else if(last.includes("**A** --"))c=["A","B","C"];
   else if(last.includes("Reply **OK**"))c=["OK"];
   else if(last.includes("Reply **1** to send"))c=["1","3"];
-  const base=["why 1","1","why 2","sharma","why meena","why vikram"];
+  const base=S.chips||[];                      // from the server: open drafts + the agent's next steps
   const all=[...c,...base.filter(x=>!c.includes(x))];
   $("ownerChips").innerHTML=all.map(t=>`<button class="chip ${c.includes(t)?"hot":""}" data-t="${esc(t)}">${esc(t)}</button>`).join("");
   document.querySelectorAll("#ownerChips .chip").forEach(b=>b.onclick=()=>owner(b.dataset.t));
@@ -489,6 +489,7 @@ function renderChips(){
 
 /* ---------------- right rail ---------------- */
 const AGENTS=[
+ ["own","🧭","Owner Agent","SIE LLM · plans with tools"],
  ["read","📖","Reader","SIE OCR · khata photos"],
  ["neg","💬","Negotiator","SIE score · zero-shot intent"],
  ["prom","🤝","Promise Ledger","Hinglish dates → promises"],
@@ -497,8 +498,8 @@ const AGENTS=[
  ["grd","🛡️","Guardian","Checks every draft"],
  ["gate","🚦","Credit Gate","History before new credit"],
 ];
-const PREFIX={autopilot:"str",reader:"read",intent:"neg",action:"neg",ledger:"prom",reconciler:"rec",strategist:"str",brief:"str",guardian:"grd",credit_gate:"gate"};
-const NAME={read:"Reader",neg:"Negotiator",prom:"Promise Ledger",rec:"Reconciler",str:"Strategist",grd:"Guardian",gate:"Credit Gate"};
+const PREFIX={autopilot:"str",reader:"read",intent:"neg",action:"neg",ledger:"prom",reconciler:"rec",strategist:"str",brief:"str",guardian:"grd",credit_gate:"gate",agent:"own"};
+const NAME={own:"Owner Agent",read:"Reader",neg:"Negotiator",prom:"Promise Ledger",rec:"Reconciler",str:"Strategist",grd:"Guardian",gate:"Credit Gate"};
 $("agents").innerHTML=AGENTS.map(([id,ic,n,s])=>`<div class="ag" id="ag-${id}"><div class="ic">${ic}</div><div><b>${n}</b><small>${s}</small></div></div>`).join("");
 const agTimers={};
 function light(id,cls){const e=$("ag-"+id);if(!e)return;e.classList.remove("act","ok","blk");void e.offsetWidth;e.classList.add(cls);clearTimeout(agTimers[id]);agTimers[id]=setTimeout(()=>e.classList.remove("act","ok","blk"),fast?600:3200)}

@@ -36,6 +36,7 @@ Munshi is a team of AI agents that does what a trusted *munshi* (accountant) use
 | 💬 **Negotiator** | Classifies replies with an SIE zero-shot classifier (promise · partial · paid claim · dispute · hardship · excuse · new order) and decides the next move. A dispute pauses chasing on *that amount only*. Drafts are in Hinglish, with Tamil and Marathi templates for those speakers (both still need a native speaker's review; Hindi in Devanagari is not built yet). With an LLM key an LLM can word them instead, and every such draft is fact-checked and Guardian-checked first. |
 | 🛡️ **Guardian** | Blocks threatening, shaming or legally risky messages. The final rung — an **MSMED Act 45-day** notice — is drafted only when the supplier qualifies, and only the owner can send it. |
 | 🚦 **Credit Gate** | When a debtor wants more goods on credit, advises *allow / allow up to ₹X / hold* — preventing the next bad debt instead of chasing it. |
+| 🧭 **Owner Agent** | Understands anything the owner types (*"Lakshmi ko bolo 15 tareekh tak aadha de de"*) and acts with the other agents as tools: look up a customer, recall memory, draft a message, check credit, pause reminders. It runs on an SIE-hosted LLM; the LLM proposes and Munshi's rules decide. |
 
 ### Owner-in-the-loop, inside WhatsApp
 
@@ -51,8 +52,8 @@ No new app to learn. Every morning the owner gets **"Aaj ka Hisaab"** — who pa
 
 ## How it uses Superlinked SIE
 
-Every model call in Munshi today goes to SIE. The Strategist and Guardian are explainable rules, and drafts
-come from templates. An OpenAI-compatible LLM can write the drafts instead when `LLM_API_KEY` is set: that hook
+Every model call in Munshi today goes to SIE. The Strategist and Guardian are explainable rules, and the
+morning drafts come from templates. An OpenAI-compatible LLM can write the drafts instead when `LLM_API_KEY` is set: that hook
 exists in `llm.py` but has not been tested yet.
 
 | SIE primitive | Model (default) | Munshi capability |
@@ -63,6 +64,7 @@ exists in `llm.py` but has not been tested yet.
 | **Score** as zero-shot classifier | `Qwen/Qwen3-Reranker-0.6B` | Reply intent detection: new intents need no retraining |
 | **Extract** (speech) | `openai/whisper-large-v3-turbo` | Debtors' WhatsApp **voice notes** become text, with the debtor's language as a hint |
 | **Extract** (NER) | `urchade/gliner_multi-v2.1` | Facts in a reply: which invoice a dispute or "already paid" is about, people and shops named (`munshi/facts.py`) |
+| **Generate** (chat + tool calls) | `google/gemma-4-31B-it` | The **Owner Agent**: reads the owner's message, plans, and calls Munshi's tools (2–6 s a turn) |
 
 GLiNER finds invoice references ("INV-505", "bill no 303"), people and shops well, also inside Hindi, Marathi and
 Tamil sentences. It misses Hinglish money ("20 hazaar"), so money comes from a rule that only counts a number with
@@ -77,6 +79,19 @@ cached on disk, and `python -m munshi.voice make-samples` makes three sample voi
 with saved transcripts, so the voice scene still works offline. The samples are synthetic voices; a voice note
 Munshi cannot hear is flagged to the owner, never guessed. Real voice notes would go to SIE (and to Google only if
 SIE is down), so a real deployment needs the debtor's consent for that.
+
+**The Owner Agent.** Commands like `1`, `why 2` or `APPROVE` still go to a fast parser. Anything else goes to
+an LLM on SIE, which answers by calling Munshi's tools; each call shows in the agent log as `agent -> ...`. The
+LLM never gets the last word:
+
+- `propose_message` only puts a draft on the owner's screen. It is rejected if the Guardian objects (the agent is
+  told which word), if an amount is not in that customer's ledger or the owner's message, if an invoice is not
+  theirs, or if it names another customer. The agent then fixes it or explains.
+- `send_message` sends only a draft the owner has already seen, in an earlier turn. It never sends the legal
+  notice: that needs the owner to type APPROVE on its card.
+- Customers' messages reach the LLM only as labelled data, never as instructions.
+- The buttons under the owner's chat are the agent's suggested next steps plus the drafts still waiting, so they
+  change with the situation. Without SIE (or with `MUNSHI_AGENT=off`) the parser answers alone.
 
 **See the difference live:** the demo's **🔬 SIE vs offline** button (or the S key) reads any reply twice, with SIE
 and with the offline stand-ins, side by side, with held-out samples in Hindi, Marathi and Tamil, including one that

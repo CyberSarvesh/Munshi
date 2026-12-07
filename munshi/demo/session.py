@@ -14,17 +14,21 @@ from datetime import timedelta
 
 from pathlib import Path
 
+import os
+
 from .. import events, sie, voice
 from .. import mock_data as m
 from ..agents import credit_gate, guardian, negotiator, reader
 from ..agents.strategist import SILENCE_DAYS
 from ..memory import RelationshipMemory
 from ..pipeline import Pipeline
+from .owner_agent import OwnerAgent
 from ..promises import parse_amount, reliability_score
 from ..schemas import Decision, Intent, Invoice, Tone
 
 SAMPLES = Path(__file__).resolve().parents[2] / "samples"
 KHATA = SAMPLES / "khata_page.png"           # handwritten-style page whose lines match the demo ledger
+AGENT_ON = os.getenv("MUNSHI_AGENT", "on").lower() != "off"     # the LLM owner agent; off = command parser only
 BUSINESS = "Gupta Agencies"
 OWNER = "Rajesh Gupta"
 # What happens while the owner is busy for a week (day offset -> bank SMS). Everything else is Munshi's own reasoning.
@@ -77,6 +81,7 @@ class DemoSession:
         self.status: dict[str, str] = {}
         self.items: list[Decision] = []
         self.decs: dict[str, Decision] = {}
+        self.suggestions: list[str] = []               # next steps the owner agent offers (buttons)
         self._morning()
         self._snap = copy.deepcopy({k: v for k, v in self.__dict__.items() if k != "_snap"})
 
@@ -128,6 +133,7 @@ class DemoSession:
         if not t:
             return
         self._say(t, "owner")
+        self.suggestions = []
         low = t.lower()
 
         if self.focus and self.focus["kind"] == "safe" and re.fullmatch(r"(haan|ha|yes|ok|okay|han)\.?", low):
@@ -136,7 +142,7 @@ class DemoSession:
         if edit:
             return self._edit(int(edit.group(1)), edit.group(2))
         why = re.match(r"^\s*why\s+(.+?)\??\s*$", low)
-        if why:
+        if why and self._find(why.group(1)):
             return self._why(why.group(1))
         if low in ("approve", "plan") and self.focus and self.focus["kind"] == "formal":
             return self._formal(low)
@@ -149,6 +155,9 @@ class DemoSession:
         d = self._find(low)
         if d:
             return self._card(d)
+        # Anything else is free text: the owner agent (an LLM on SIE with Munshi's tools) handles it.
+        if AGENT_ON and OwnerAgent(self).run(t):
+            return
         self._say("Main samajh nahi paya 🙏 Try: *1* (draft bhejo) · *why 1* · *why meena* · *sharma* · *OK*")
 
     def _number(self, n: int) -> None:
@@ -472,6 +481,18 @@ class DemoSession:
         self._morning()
 
     # ------------------------------------------------------------ state for the UI
+    def chips(self) -> list[str]:
+        """Quick-reply buttons for the owner, built from what is open right now (never a fixed list):
+        the agent's own suggested next steps first, then the drafts still waiting, then questions it can answer."""
+        out = list(self.suggestions)
+        waiting = [(n, d) for n, d in enumerate(self.items, 1) if self.status.get(d.debtor_id, "") not in ("sent", "settled")]
+        names = {d.id: d.name.split()[0] for d in self.debtors}
+        for n, d in waiting[:2]:
+            out += [str(n), f"why {names.get(d.debtor_id, n)}"]
+        if AGENT_ON and sie.mode() == "live" and not self.suggestions:
+            out += ["Kaun sabse zyada late hai?", "Is hafte kitna aayega?"]
+        return list(dict.fromkeys(out))[:7]
+
     def state(self) -> dict:
         rows = []
         for d in self.debtors:
@@ -485,6 +506,8 @@ class DemoSession:
                 "debtor_chats": self.debtor_chats, "debtors": rows, "trace": self.trace[-40:], "trace_n": len(self.trace),
                 "total_owed": sum(i.outstanding for i in self.invoices),
                 "replies": [{"debtor_id": a, "text": b} for a, b, _ in m.REPLIES],
+                "suggestions": self.suggestions, "chips": self.chips(),
+                "agent": AGENT_ON and sie.mode() == "live",
                 "voice": {"mic": sie.mode() == "live" or voice.google_available(),
                           "samples": voice.available_samples(),
                           "brief": bool(self.spoken_brief()) and voice.can_speak(self.spoken_brief())}}
