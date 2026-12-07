@@ -122,7 +122,8 @@ def check_tests() -> None:
 # ------------------------------------------------------------------ walkthrough
 class Http:
     def __init__(self, base: str) -> None:
-        self.base = base
+        # On Windows "localhost" tries IPv6 first and waits ~2 s per request before IPv4: every scene looks slow.
+        self.base = base.replace("://localhost", "://127.0.0.1")
         # The server keeps one session per cookie, so every call here must carry the same cookie.
         self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor())
 
@@ -155,6 +156,7 @@ class InProcess:
 def check_server(base: str):
     section(f"Demo server ({base})")
     http = Http(base)
+    base = http.base                               # the 127.0.0.1 form, for the direct calls below too
     try:
         st = http.get("/api/state")
     except (urllib.error.URLError, OSError):
@@ -178,6 +180,19 @@ def check_server(base: str):
         say("ok" if '"A week later"' in html and len(img) > 10_000 else "fail", "Page and khata image load")
     except (urllib.error.URLError, OSError) as e:
         say("fail", "Page and khata image load", str(e))
+    try:                                           # the "SIE vs offline" panel: a sample SIE reads right, offline wrong
+        sample = http.get("/api/compare/samples")["samples"][1]
+        t = time.perf_counter()
+        r = http.post("/api/compare", {"text": sample["text"]})
+        dt = time.perf_counter() - t
+        if mode != "live":
+            say("warn", "SIE vs offline panel", "SIE is not live, so the panel shows only the offline read")
+        elif r["sie"] and r["sie"]["intent"] == sample["truth"] and r["offline"]["intent"] != sample["truth"]:
+            say("ok", "SIE vs offline panel", f"SIE right, offline wrong on the {sample['lang']} sample · {dt:.1f} s")
+        else:
+            say("warn", "SIE vs offline panel", f"the {sample['lang']} sample no longer shows the difference: pick another")
+    except (urllib.error.URLError, OSError, KeyError, IndexError) as e:
+        say("fail", "SIE vs offline panel", str(e))
     return http
 
 
