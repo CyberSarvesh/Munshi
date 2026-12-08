@@ -269,3 +269,14 @@ def test_page_and_its_files_are_served(port):
     for path in ("/static/../server.py", "/static/js/../../server.py", "/static/index.html", "/static/js/nope.js"):
         status, _ = v.call("GET", path)
         assert status == 404
+
+
+def test_health_check_takes_no_session_and_sets_no_cookie(port):
+    """Uptime pings hit /healthz every few minutes: they must never use up a visitor's seat."""
+    before = len(server.STORE)
+    for _ in range(5):
+        v = Visitor(port)
+        status, body = v.call("GET", "/healthz")
+        assert status == 200 and body == {"ok": True}
+        assert v.last_set_cookie is None
+    assert len(server.STORE) == before

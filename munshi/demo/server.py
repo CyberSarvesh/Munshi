@@ -219,6 +219,8 @@ class Handler(BaseHTTPRequestHandler):
         self._set_sid = None
         if self.path == "/api/events":
             return self._events()
+        if self.path == "/healthz":                     # for uptime pings: no session, no cookie, a few bytes
+            return self._send(b'{"ok":true}', "application/json", {"Cache-Control": "no-store"})
         m = re.fullmatch(r"/samples/((?:voice/)?[\w-]+\.(png|mp3))", self.path)
         if m and (SAMPLES / m.group(1)).is_file():
             body = (SAMPLES / m.group(1)).read_bytes()
