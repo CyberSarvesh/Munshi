@@ -198,6 +198,7 @@ def _run(days: int = 30, policy: str = "munshi", persona_mode: str = "scripted")
     persona_mode = persona_mode if policy == "munshi" else "scripted"
     personas = {d: make_persona(d, persona_mode) for d in PERSONA_KINDS}
     owed0 = sum(i.outstanding for i in pipe.invoices)
+    start = {d: sum(i.outstanding for i in pipe.invoices if i.debtor_id == d) for d in personas}
     last_sent: dict[str, int] = {}
     intent_hits = intent_total = violations = sent = sensitive = replies = 0
 
@@ -239,7 +240,7 @@ def _run(days: int = 30, policy: str = "munshi", persona_mode: str = "scripted")
         intent_accuracy=(intent_hits / intent_total) if intent_total else 0.0,
         reconciliation_accuracy=reconciliation_accuracy() if policy == "munshi" else 0.0,
         guardian_violations=violations,
-        per_persona={p.debtor_id: {"kind": p.kind, "paid": p.paid_out, "nudges": p.nudges,
+        per_persona={p.debtor_id: {"kind": p.kind, "owed": start[p.debtor_id], "paid": p.paid_out, "nudges": p.nudges,
                                    "sentiment": round(p.sentiment, 2)} for p in personas.values()},
         policy=policy, messages_sent=sent, sensitive_contacts=sensitive,
         persona_mode=persona_mode, replies=replies,
