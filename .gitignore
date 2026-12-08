@@ -6,3 +6,6 @@ venv/
 .DS_Store
 *.egg-info/
 .pytest_cache/
+
+# local Claude Code settings
+.claude/

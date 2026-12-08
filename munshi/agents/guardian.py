@@ -18,7 +18,9 @@ def _W(words: str) -> str:
 
 
 RULES: list[tuple[str, str]] = [
-    ("threat", r"\b(dhamki|dhamkaa|dekh lena|barbaad|jaan se|bura hoga|anjaam|"
+    # "dekh lunga" (I'll deal with you) is a threat; "baad mein dekh lenge" (we'll sort it out later) is not
+    ("threat", r"\b(dhamki|dhamkaa|dekh lena|dekh lunga|dekh loonga|dekh lungi|dekh lenge (tumhe|tujhe|aapko)|"
+               r"(tumhe|tujhe|aapko) dekh (lunga|loonga|lenge)|baghun gheen|baghun gheto|barbaad|jaan se|bura hoga|anjaam|"
                r"police|thana|jail|jel|goonde|goondey|gunda|threat|or else|will destroy)\b"),
     ("shaming", r"\b(sabko bata|bazaar mein|mohalle mein|badnaam|beizzat|izzat utar|"
                 r"naam kharab|expose|shame|defaulter list|chor|dhokebaaz|fraud)\b"),

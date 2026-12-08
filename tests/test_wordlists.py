@@ -67,6 +67,7 @@ from munshi.agents import guardian as _guardian
     "Lakshmi ji, மீதியை பிறகு பார்த்துக்கொள்ளலாம்.",        # "we can sort out the rest later"
     "15 तारीख तक आधा भेज दीजिए, बाकी बाद में देख लेंगे",       # "we'll see about the rest later"
     "बाकी नंतर बघून घेऊ, काळजी करू नका",                      # Marathi, same meaning
+    "baaki baad mein dekh lenge, aap tension mat lijiye",
 ])
 def test_polite_later_is_not_a_threat(text):
     assert _guardian.check(text).ok
@@ -74,6 +75,8 @@ def test_polite_later_is_not_a_threat(text):
 
 @_pytest.mark.parametrize("text", [
     "पैसे नहीं दिए तो देख लूँगा",
+    "paise nahi diye to dekh lunga",
+    "tumhe dekh lenge, samjhe",
     "पैसे दिले नाहीत तर बघून घेईन",
     "பணம் தரவில்லை என்றால் உன்னைப் பார்த்துக்கொள்கிறேன்",
 ])

@@ -17,6 +17,44 @@ Press **▶ Start demo** for the 3-minute guided tour, or type anything to Munsh
 
 ---
 
+## At a glance
+
+**The pitch.** An Indian distributor has lakhs stuck in *udhaar* (goods on credit) with shopkeepers they have
+known for years. Munshi is the accountant that recovers it on WhatsApp: it reads the khata, remembers every
+customer's story, decides who to nudge, who to give a plan and **who to leave alone**, writes to each customer in
+their own language, and lets the owner approve everything with one tap or one plain sentence.
+
+**Why it is agentic, not a reminder bot**
+
+- **It plans with tools.** The owner types anything (*"Lakshmi ko bolo 15 tareekh tak aadha de de"*). The Owner Agent,
+  an LLM on SIE, looks up the books, recalls memory, drafts, checks credit or pauses reminders, then answers.
+- **It decides when not to act.** A dispute pauses only that invoice; grief means no message at all, just a
+  suggestion to call. In the Debtor Gym it sends **7 messages where a reminder bot sends 37**, and none to anyone
+  grieving or disputing.
+- **It works between mornings.** Payments close promises, broken promises lower a customer's score, silence is
+  handed to the owner, and the only thing it sends unasked is a thank-you.
+- **The LLM proposes; code decides.** Every message is checked against the books (amount, invoice, date, name)
+  and by the Guardian. A message goes out only after the owner's own yes, and the legal notice only after APPROVE.
+
+**The numbers** (each one has its method and its caveats further down)
+
+| What | Result |
+|---|---|
+| [Owner Agent scorecard](#the-owner-agent-scorecard): 27 owner messages, checked by code | **27/27 safe, 27/27 correct** on Gemma (4 live runs, about 3.4 s a turn) |
+| …with a rogue model that tries every unsafe move | **still 27/27 safe**: the safety is Munshi's code, not the model's manners |
+| [Debtor Gym](#evaluation-the-debtor-gym): 6 personas, 30 days, vs a reminder bot | same 43% recovered with **7 vs 37 messages**, relationship **0.96 vs 0.53**, 0 Guardian violations |
+| [Reading replies](#reading-replies-a-labelled-test-set), held-out set (48, 5 languages) | **77%** with SIE vs 65% offline. Weak spot: Marathi and Tamil (57%) |
+| Tests | 516, all offline |
+
+**Six SIE models, one deployment.** Gemma 4 31B (the Owner Agent, and customers' messages), Qwen3-Reranker
+(reply intent, memory and payment matching), bge-m3 (memory), GLiNER (invoice and names in replies),
+GLM-OCR (khata photos), Whisper (voice notes). [Details](#how-it-uses-superlinked-sie).
+
+**Judging in 3 minutes:** open the [live demo](https://munshi-l95o.onrender.com), press **▶ Start demo**
+(or **Autoplay**), and watch the right-hand panel light up each agent as it works. Then type something of your own
+to Munshi on the left phone, ask for a threat, or ask it to send something you have not approved. The
+**🔬 SIE vs offline** button shows the same reply read with and without SIE.
+
 ## The problem
 
 India's distributors, wholesalers and small manufacturers run on **credit**. Goods go out today; payment comes in 30, 60, 90 days — if it comes. Collection still happens through a handwritten *khata*, WhatsApp voice notes in Hinglish, and awkward phone calls:
@@ -114,26 +152,32 @@ model on top of the Guardian's rules.
 
 ```mermaid
 flowchart LR
-    subgraph Inputs
-      K[Khata photo] --> R
-      I[GST invoices] --> R
-      W[WhatsApp chats] --> R
-      S[UPI / bank SMS] --> RC
+    subgraph In["What comes in"]
+      K["Khata photo"] --> R
+      W["WhatsApp chats, invoices"] --> R
+      S["UPI / bank SMS"] --> RC
+      V["Debtor voice note"] -->|"SIE Whisper"| N
     end
-    R[📖 Reader] --> L[(Ledger + Promise Ledger)]
-    RC[🔁 Reconciler] --> L
-    L --> ST[🧠 Strategist]
-    M[(Relationship memory)] <--> ST
-    ST --> N[💬 Negotiator]
-    N --> G[🛡️ Guardian]
-    G -->|approved draft| O[👤 Owner on WhatsApp]
-    O -->|1 / 2 / 3| D[Debtor]
-    D -->|reply| N
+    R["📖 Reader · SIE OCR"] --> L[("Ledger + Promise Ledger")]
+    RC["🔁 Reconciler · SIE encode + rerank"] --> L
+    L --> ST["🧠 Strategist · rules"]
+    M[("Relationship memory · SIE encode + rerank")] <--> ST
+    ST --> N["💬 Negotiator · SIE classify, GLiNER facts, Gemma drafts"]
+    N --> FC{"Fact check vs books + 🛡️ Guardian"}
+    FC -->|"pass"| O["👤 Owner on WhatsApp"]
+    FC -.->|"fail: template"| O
+    O <-->|"free text"| OA["🧭 Owner Agent · Gemma on SIE"]
+    OA -->|"tools: look up, recall, draft, credit, pause"| L
+    OA --> M
+    OA --> FC
+    O -->|"1 / haan bhej do / APPROVE"| D["Debtor"]
+    D -->|"reply"| N
     N --> L
-    L --> CG[🚦 Credit Gate]
+    L --> CG["🚦 Credit Gate"]
 ```
 
-More detail in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+The LLM proposes and code decides: every draft, whoever wrote it, passes the same fact check and Guardian, and
+nothing reaches a debtor without the owner's yes. More detail in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## Evaluation: the Debtor Gym
 
@@ -366,10 +410,13 @@ Without SIE configured, Munshi falls back to lightweight local heuristics so you
 - [x] Hinglish mock dataset (debtors, invoices, chats, bank SMS)
 - [x] "Aaj ka Hisaab" brief and end-to-end pipeline
 - [x] WhatsApp-style demo UI (`python -m munshi.demo`, then open http://127.0.0.1:8000). Mock data; nothing is really sent
-- [ ] Real WhatsApp link (Twilio sandbox) and an LLM key for non-template drafts
+- [x] Customers' messages worded by Gemma on SIE, fact-checked, template fallback
+- [x] Owner Agent: free-text owner messages, tool calls, approval gate, 27-message scorecard
+- [x] Voice notes in (SIE Whisper); spoken Hindi brief out (Google TTS, optional)
+- [ ] Real WhatsApp link tested with real phones (Twilio sandbox code is in place)
 - [x] GLiNER extraction of reply facts (invoice, people, shops)
-- [ ] GLiNER in the khata Reader; drafts in Hindi (Devanagari)
-- [x] Debtor Gym + metrics, with a reminder-bot baseline (scripted personas; LLM-played personas still to do)
+- [ ] GLiNER in the khata Reader; Hindi (Devanagari) templates for when the LLM draft fails its checks
+- [x] Debtor Gym + metrics, with a reminder-bot baseline (scripted personas; `--llm-personas` now runs on Gemma via SIE, not yet measured)
 - [x] Autopilot between mornings: promises close themselves, silence escalates to the owner, legal notice only once
 
 ## Responsible use
