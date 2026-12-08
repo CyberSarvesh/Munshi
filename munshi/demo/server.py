@@ -244,7 +244,7 @@ class Handler(BaseHTTPRequestHandler):
             if GYM["state"] in ("idle", "error"):
                 threading.Thread(target=_gym_worker, daemon=True).start()
             return self._json(GYM)
-        if self.path in ("/", "/index.html"):
+        if self.path.split("?")[0] in ("/", "/index.html"):   # "/?scene=8" opens the demo at a scene
             # The cookie is set on the page load, before any API call, but no session is made yet:
             # bots and health checks that only fetch the page cost a few bytes, not a seat.
             if not STORE.knows(self._cookie_sid()):

@@ -22,6 +22,8 @@ async function boot() {
   fast = false;
   setBusy(false);
   connectStream();
+  const want = sceneFromURL();                         // opened from a link to a scene
+  if (want >= 0) await jump(want);
 }
 boot();
 

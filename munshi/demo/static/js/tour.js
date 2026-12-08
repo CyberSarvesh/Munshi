@@ -130,6 +130,8 @@ function paint() {
     if (i === step) d.setAttribute("aria-current", "step"); else d.removeAttribute("aria-current");
   });
   $("prev").hidden = step <= 0;
+  $("linkBtn").hidden = step < 0;
+  history.replaceState(null, "", sceneURL(step));
   if (step < 0) { $("num").innerHTML = "—<small>Scene</small>"; return }
   const [ts, title] = STEPS[step];
   $("num").innerHTML = `${String(step + 1).padStart(2, "0")}<small>${ts} · of ${STEPS.length}</small>`;
@@ -215,3 +217,22 @@ document.addEventListener("keydown", e => {
   else if (e.key === "a" || e.key === "A") $("auto").click();
   else if (e.key === "s" || e.key === "S") openCmp();
 });
+
+/* ---------------- links to a scene ---------------- */
+/* The address follows the walkthrough (?scene=8), so a link opens the demo at that moment:
+   main.js plays every scene up to it, without animation. */
+function sceneURL(i) {
+  const u = new URL(location.href);
+  if (i >= 0) u.searchParams.set("scene", i + 1); else u.searchParams.delete("scene");
+  return u;
+}
+function sceneFromURL() {
+  const n = parseInt(new URLSearchParams(location.search).get("scene"), 10);
+  return n >= 1 && n <= STEPS.length ? n - 1 : -1;
+}
+$("linkBtn").onclick = async () => {
+  if (step < 0) return;
+  const url = sceneURL(step).href, what = `scene ${step + 1}, "${STEPS[step][1]}"`;
+  try { await navigator.clipboard.writeText(url); notice(`Link to ${what} copied.`) }
+  catch { notice(`Link to ${what}: ${url}`, 10000) }
+};

@@ -256,3 +256,16 @@ def test_spoken_brief_without_google_is_a_clean_404(port, monkeypatch):
     v.call("GET", "/")
     st, body = v.call("GET", "/api/voice/brief")
     assert st == 404 and "GOOGLE_API_KEY" in body["message"]
+
+
+def test_page_and_its_files_are_served(port):
+    v = Visitor(port)
+    for path in ("/", "/?scene=8", "/index.html?scene=1"):         # a link to a scene opens the page too
+        status, body = v.call("GET", path)
+        assert status == 200 and b'<script defer src="/static/js/main.js">' in body
+    for path in ("/static/css/app.css", "/static/js/chain.js"):
+        status, body = v.call("GET", path)
+        assert status == 200 and body
+    for path in ("/static/../server.py", "/static/js/../../server.py", "/static/index.html", "/static/js/nope.js"):
+        status, _ = v.call("GET", path)
+        assert status == 404
