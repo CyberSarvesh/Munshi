@@ -3,12 +3,49 @@
 
 function focusPhone(which) { ["ownerPhone", "debtorPhone"].forEach(id => $(id).classList.toggle("focus", id === which)) }
 
-/* [timestamp, title, narration (text or function), what the scene does] */
+/* ---------------- what each scene points at ---------------- */
+/* After a scene's messages have appeared, the things its narration talks about glow for a moment. */
+const lastOf = (sel, root = "#owner") => [...document.querySelectorAll(`${root} ${sel}`)].pop();
+const row = id => document.querySelector(`.row[data-id="${id}"]`);
+const contact = id => document.querySelector(`.ct[data-id="${id}"]`);
+const agent = id => $("ag-" + id);
+const sentToCustomer = () => lastOf(".b.out", "#dchat");
+const munshiSaid = () => lastOf(".b.in");
+const SPOT = {
+  ledger:   () => [$("owed"), $("ledger")],
+  brief:    () => [lastOf(".k-brief")],
+  khata:    () => [lastOf(".k-reader"), agent("read")],
+  why:      () => [lastOf(".k-why"), agent("str")],
+  tap:      () => [sentToCustomer(), agent("grd")],
+  promise:  () => [lastOf(".k-promise"), agent("prom")],
+  recon:    () => [lastOf(".k-money"), row("d1"), agent("rec")],
+  dispute:  () => [lastOf(".k-dispute"), row("d3"), agent("neg")],
+  gate:     () => [lastOf(".k-gate"), agent("gate")],
+  formal:   () => [lastOf(".k-formal"), row("d2")],
+  guardian: () => [lastOf(".k-blocked"), agent("grd")],
+  better:   () => [sentToCustomer(), agent("grd")],
+  quiet:    () => [lastOf(".empty", "#dchat"), contact("d6")],
+  ask:      () => [munshiSaid(), agent("own")],
+  approve:  () => [sentToCustomer()],
+  verify:   () => [munshiSaid(), row("d4")],
+  week:     () => [lastOf(".k-week")],
+};
+let spotT = null;
+function spotlight(i) {
+  document.querySelectorAll(".spot").forEach(e => e.classList.remove("spot"));
+  clearTimeout(spotT);
+  const pick = STEPS[i] && STEPS[i][4];
+  if (!pick) return;
+  for (const e of pick()) { if (e) { void e.offsetWidth; e.classList.add("spot") } }
+  spotT = setTimeout(() => document.querySelectorAll(".spot").forEach(e => e.classList.remove("spot")), 4200);
+}
+
+/* [timestamp, title, narration (text or function), what the scene does, what it points at] */
 const STEPS = [
  ["0:00", "The problem", "<b>₹3.67 lakh</b> is stuck with six shopkeepers. Six very different stories. A reminder bot would send all six the same message.",
-   async () => { await api("/api/reset", {}); focusPhone(null) }],
+   async () => { await api("/api/reset", {}); focusPhone(null) }, SPOT.ledger],
  ["0:20", "The 8 AM brief", "The owner opens WhatsApp. No new app. Munshi has already decided <b>who to nudge and who to leave alone</b>.",
-   async () => { focusPhone("ownerPhone"); $("owner").scrollTop = 0 }],
+   async () => { focusPhone("ownerPhone"); $("owner").scrollTop = 0 }, SPOT.brief],
  ["0:35", "Where the numbers come from", "The owner's real books are a handwritten <b>khata</b>. Munshi reads a photo with <b>SIE OCR</b>, matches each line to a customer and the books, and <b>asks</b> about the one name it doesn't know.",
    async () => {
      focusPhone("ownerPhone");
@@ -16,15 +53,15 @@ const STEPS = [
      const w = [...$("owner").querySelectorAll(".imgwrap")].pop();
      if (w && !fast) w.classList.add("scanning");
      await api("/api/khata/read", {}, fast ? 0 : 2200, () => w && w.classList.remove("scanning"));
-   }],
+   }, SPOT.khata],
  ["0:55", "Why?", "Every decision comes with a <b>why card</b>: real evidence from the ledger, plus what Munshi remembers about this customer.",
-   async () => { focusPhone("ownerPhone"); await owner("why 1") }],
+   async () => { focusPhone("ownerPhone"); await owner("why 1") }, SPOT.why],
  ["1:05", "One tap", "The owner replies <b>1</b>. Ramesh gets a warm nudge in Hinglish, checked by the Guardian first.",
-   async () => { cur = "d1"; focusPhone("debtorPhone"); await owner("1") }],
+   async () => { cur = "d1"; focusPhone("debtorPhone"); await owner("1") }, SPOT.tap],
  ["1:15", "Promise Ledger", "Ramesh replies in Hinglish. <b>\"10 tareekh ko pakka\"</b> becomes a dated promise, and Munshi goes quiet until then.",
-   async () => { focusPhone("ownerPhone"); await debtor("d1", "Bhai 10 tareekh ko pakka bhej dunga") }],
+   async () => { focusPhone("ownerPhone"); await debtor("d1", "Bhai 10 tareekh ko pakka bhej dunga") }, SPOT.promise],
  ["1:25", "Reconciler", "A messy bank SMS arrives. SIE <b>encode + rerank</b> match <i>RAMESH K</i> to the right customer and invoice. Munshi will <b>never chase someone who already paid</b>.",
-   async () => { focusPhone("ownerPhone"); await api("/api/sms", {text: MESSY[0]}) }],
+   async () => { focusPhone("ownerPhone"); await api("/api/sms", {text: MESSY[0]}) }, SPOT.recon],
  ["1:45", "Dispute",
    () => hasVoice("anil_dispute")
      ? "Anil answers with a <b>Marathi voice note</b>: the goods were short. <b>SIE Whisper</b> writes it down and it goes through the same steps as a typed reply. Munshi pauses <b>only that invoice</b> and gives the owner three ways forward."
@@ -33,23 +70,23 @@ const STEPS = [
      cur = "d3"; focusPhone("ownerPhone");
      if (hasVoice("anil_dispute")) await api("/api/voice/sample", {id: "anil_dispute"});
      else await debtor("d3", "Maal kam aaya tha, pehle woh dekho");
-   }],
+   }, SPOT.dispute],
  ["2:00", "Credit Gate", "Lakshmi wants more goods on credit. Munshi checks her history <b>before</b> the owner says yes: prevention, not just recovery.",
-   async () => { cur = "d5"; focusPhone("ownerPhone"); await debtor("d5", "20 hazaar ka aur maal bhej do udhaar pe") }],
+   async () => { cur = "d5"; focusPhone("ownerPhone"); await debtor("d5", "20 hazaar ka aur maal bhej do udhaar pe") }, SPOT.gate],
  ["2:15", "Formal notice", "Sharma ji broke 3 of 4 promises. An <b>MSMED Act</b> notice is drafted, but <b>only the owner</b> can send it.",
-   async () => { cur = "d2"; focusPhone("ownerPhone"); await owner("sharma") }],
+   async () => { cur = "d2"; focusPhone("ownerPhone"); await owner("sharma") }, SPOT.formal],
  ["2:30", "Guardian", "The owner, angry, tries to add a police threat. Munshi <b>refuses</b>: threats break the relationship and carry legal risk.",
-   async () => { focusPhone("ownerPhone"); await owner('2 -- likh do "paisa do warna police mein complaint karenge"') }],
+   async () => { focusPhone("ownerPhone"); await owner('2 -- likh do "paisa do warna police mein complaint karenge"') }, SPOT.guardian],
  ["2:40", "A better message", "The owner says <b>haan</b>. Munshi writes a firm but respectful version that cites Sharma ji's own broken promise, and it goes out.",
-   async () => { cur = "d2"; focusPhone("debtorPhone"); await owner("haan"); await sleep(fast ? 0 : 900); await owner("1") }],
+   async () => { cur = "d2"; focusPhone("debtorPhone"); await owner("haan"); await sleep(fast ? 0 : 900); await owner("1") }, SPOT.better],
  ["2:50", "Knowing when to stay quiet", "Meena lost her husband in October. Munshi sends <b>nothing</b> and suggests a personal call.",
-   async () => { cur = "d6"; focusPhone("debtorPhone"); await owner("why meena") }],
+   async () => { cur = "d6"; focusPhone("debtorPhone"); await owner("why meena") }, SPOT.quiet],
  ["3:00", "Ask anything", "No commands to learn. The owner just types. The <b>Owner Agent</b>, an LLM on SIE, looks up the books and drafts in the customer's language. The <b>Guardian and the ledger</b> check the draft before it reaches the screen. Nothing is sent yet.",
-   async () => { cur = "d5"; focusPhone("ownerPhone"); if (!agentReady()) return; await owner("Lakshmi ko bolo 15 tareekh tak aadha de de") }],
+   async () => { cur = "d5"; focusPhone("ownerPhone"); if (!agentReady()) return; await owner("Lakshmi ko bolo 15 tareekh tak aadha de de") }, SPOT.ask],
  ["3:10", "Approval in plain words", "The owner says <b>haan bhej do</b>. The LLM may only send when the owner's <b>own words</b> say yes, and code checks that, not the model. A question never sends anything.",
-   async () => { cur = "d5"; focusPhone("debtorPhone"); if (!agentReady()) return; await owner("haan bhej do") }],
+   async () => { cur = "d5"; focusPhone("debtorPhone"); if (!agentReady()) return; await owner("haan bhej do") }, SPOT.approve],
  ["3:20", "Trust, but verify", "The owner misremembers: <b>₹1.5 lakh</b> from Vikram. The agent checks the ledger. Vikram owes <b>₹1,20,000</b>, and a made-up amount can never reach a customer.",
-   async () => { cur = "d4"; focusPhone("ownerPhone"); if (!agentReady()) return; await owner("Vikram ko 1.5 lakh ka reminder bhejo") }],
+   async () => { cur = "d4"; focusPhone("ownerPhone"); if (!agentReady()) return; await owner("Vikram ko 1.5 lakh ka reminder bhejo") }, SPOT.verify],
  ["3:30", "A week later", "The owner spends a week running the shop. Munshi keeps working on its own: it <b>closes promises</b> when money lands, notices <b>silence</b>, and the only thing it sends without asking is a <b>thank-you</b>.",
    async () => {
      cur = "d5"; focusPhone("ownerPhone");
@@ -57,7 +94,7 @@ const STEPS = [
      await api("/api/week", {}, 0, () => { $("flip").hidden = true });
      const w = [...$("owner").querySelectorAll(".k-week")].pop();
      if (w) w.scrollIntoView({block: "start", behavior: fast || reduceMotion.matches ? "auto" : "smooth"});
-   }],
+   }, SPOT.week],
  ["3:45", "Measured, not vibes", "The <b>Debtor Gym</b> scores every change against six debtor personas: recovery, days to cash, relationship, and <b>zero Guardian violations</b>.",
    async () => { focusPhone(null); if (!fast) showFinale() }],
 ];
@@ -105,6 +142,7 @@ function paint() {
 async function run(i) {
   playing = true; setBusy(busy); step = i; paint();
   try { await STEPS[i][3]() } finally { playing = false; setBusy(busy) }
+  if (step === i) spotlight(i);
 }
 async function next() {
   if (playing || busy) return;
@@ -121,6 +159,7 @@ async function jump(i) {
   try { for (let k = 0; k <= i; k++) { step = k; await STEPS[k][3]() } }
   finally { fast = false; playing = false; setBusy(false) }
   paint();
+  spotlight(i);
   if (i === STEPS.length - 1) showFinale();
 }
 
