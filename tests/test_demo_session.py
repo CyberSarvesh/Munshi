@@ -115,3 +115,28 @@ def test_evidence_has_no_duplicates(s):
 
 def test_indian_number_grouping(s):
     assert "Rs 3,67,000" in s.owner_chat[0]["text"]
+
+
+def test_after_a_full_payment_the_card_says_settled_not_warm():
+    s = DemoSession()
+    s.sms("UPI/CR/412345/RAMESH K/HDFC Rs 42000.00 credited on 05-12-2026")
+    s.owner_text("why ramesh")
+    card = s.owner_chat[-1]["text"]
+    assert "settled" in card and "Reply **1**" not in card and "42,000" not in card
+    s.owner_text("1")                                      # the brief's old number 1 still cannot chase him
+    assert not any(m["who"] != "debtor" for m in s.debtor_chats["d1"])
+
+
+def test_more_than_owed_is_flagged_for_the_owner():
+    s = DemoSession()
+    s.sms("UPI/CR/412345/RAMESH K/HDFC Rs 122000.00 credited on 05-12-2026")
+    said = s.owner_chat[-1]["text"]
+    assert "80,000 zyada" in said and "42,000" in said and s.status["d1"] == "settled"
+
+
+def test_a_part_payment_re_plans_with_the_new_balance():
+    s = DemoSession()
+    s.sms("UPI/CR/412345/RAMESH K/HDFC Rs 20000.00 credited on 05-12-2026")
+    assert "zyada" not in s.owner_chat[-1]["text"] and "22,000" in s.owner_chat[-1]["text"]
+    s.owner_text("why ramesh")
+    assert "22,000" in s.owner_chat[-1]["text"] and "Outstanding Rs 42,000" not in s.owner_chat[-1]["text"]

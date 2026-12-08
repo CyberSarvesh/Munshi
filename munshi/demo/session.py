@@ -240,6 +240,11 @@ class DemoSession:
 
     def _card(self, d: Decision) -> None:
         deb = self._deb(d.debtor_id)
+        if self.status.get(d.debtor_id) == "settled":         # the morning's plan is history: nothing is owed now
+            if self.focus and self.focus.get("did") == d.debtor_id:
+                self.focus = None
+            return self._say(f"**{deb.name} -- settled** ✅\n- Pura paisa aa gaya, koi invoice baaki nahi\n\n"
+                             "Koi reminder nahi jayega. Chahein toh ek *thank-you* bhej sakte hain.")
         lines = [f"**{deb.name} -- {d.tone.value}** {TONE_EMOJI[d.tone]}"]
         lines += [("📝 " + e[8:]) if e.startswith("Memory: Owner,") else ("🧠 " + e[8:]) if e.startswith("Memory: ")
                   else f"- {e}" for e in d.evidence]
@@ -487,16 +492,28 @@ class DemoSession:
         deb = self._deb(pay.matched_debtor)
         closed = [i.id for i in self.invoices if before.get(i.id, 0) > 0 and i.outstanding == 0]
         left = sum(i.outstanding for i in self.invoices if i.debtor_id == deb.id)
+        applied = sum(before.get(i.id, 0) - i.outstanding for i in self.invoices if i.debtor_id == deb.id)
+        extra = pay.amount - applied                          # more than was owed: the owner decides, Munshi never guesses
         kept = any(p.kept and p.debtor_id == deb.id for p in self.pipe.close_promises(self.day))
         if left == 0:
             self.status[deb.id] = "settled"
-        self._t(f"reconciler -> {pay.payer_text} => {deb.name} conf={pay.match_confidence}")
+        else:                                                 # part paid: today's plan uses the new balance
+            new = self.pipe.decide_one(deb.id, self.day)
+            if new:
+                self.decs[deb.id] = new
+        if self.focus and self.focus.get("did") == deb.id:
+            self.focus = None                                 # a card on screen shows the old balance
+        self._t(f"reconciler -> {pay.payer_text} => {deb.name} conf={pay.match_confidence}"
+                + (f", ₹{inr(extra)} more than owed" if extra >= 1 else ""))
         tail = (f"{deb.name.split()[0]} ji ka hisaab clear. Ab koi reminder nahi jayega." if left == 0
                 else f"Baaki ₹{inr(left)}. Reminder dheere chalega.")
         promise = "Promise **kept** -- reliability score goes up.\n" if kept else ""
         self._say(f"💰 **Paisa aaya!** ₹{inr(pay.amount)} from *{pay.payer_text}* -> matched to **{deb.name}**"
                   f"{' (' + ', '.join(closed) + ')' if closed else ''} · confidence {pay.match_confidence:.2f}\n"
-                  f"{'✔️ Invoice closed. ' if closed else ''}{promise}{tail}")
+                  f"{'✔️ Invoice closed. ' if closed else ''}{promise}{tail}"
+                  + (f"\n⚠️ Par **₹{inr(extra)} zyada** aaye (sirf ₹{inr(applied)} baaki tha). Maine yeh extra kisi "
+                     "invoice mein nahi daala. Advance hai, kisi aur ka paisa hai, ya galti? Aap check kar lijiye."
+                     if extra >= 1 else ""))
 
     # ------------------------------------------------------------ a week on autopilot
     def fast_forward(self, days: int = 7) -> None:
