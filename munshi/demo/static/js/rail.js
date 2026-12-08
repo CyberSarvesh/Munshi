@@ -13,7 +13,10 @@ const AGENTS=[
 ];
 const PREFIX={autopilot:"str",reader:"read",intent:"neg",action:"neg",negotiator:"neg",ledger:"prom",reconciler:"rec",strategist:"str",brief:"str",guardian:"grd",credit_gate:"gate",agent:"own"};
 const NAME={own:"Owner Agent",read:"Reader",neg:"Negotiator",prom:"Promise Ledger",rec:"Reconciler",str:"Strategist",grd:"Guardian",gate:"Credit Gate"};
-$("agents").innerHTML=AGENTS.map(([id,ic,n,s])=>`<div class="ag" id="ag-${id}"><div class="ic">${ic}</div><div><b>${n}</b><small>${s}</small></div></div>`).join("");
+$("agents").innerHTML=AGENTS.map(([id,ic,n,s])=>`<div class="ag" id="ag-${id}" title="${n}: ${s}"><div class="ic">${ic}</div><div><b>${n}</b><small>${s}</small></div></div>`).join("");
+/* The raw log shows its last lines; "Full log" opens all of it. */
+$("logMore").onclick=()=>{const l=$("log"),open=l.classList.toggle("open");
+  $("logMore").setAttribute("aria-expanded",String(open));$("logMore").textContent=open?"Less ▴":"Full log ▾";l.scrollTop=1e9};
 const agTimers={};
 function light(id,cls){const e=$("ag-"+id);if(!e)return;e.classList.remove("act","ok","blk");void e.offsetWidth;e.classList.add(cls);clearTimeout(agTimers[id]);agTimers[id]=setTimeout(()=>e.classList.remove("act","ok","blk"),fast?600:3200)}
 function traceRow(line,isNew){

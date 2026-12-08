@@ -31,12 +31,20 @@ const SPOT = {
   week:     () => [lastOf(".k-week")],
 };
 let spotT = null;
+/* A glowing ledger row can be below the visible part of the right column: scroll the column (never the page). */
+function showInRail(el) {
+  const box = el.closest(".rail");
+  if (!box || box.scrollHeight <= box.clientHeight) return;     // not a scroll box here (phones: the page scrolls)
+  const b = box.getBoundingClientRect(), r = el.getBoundingClientRect();
+  if (r.top < b.top) box.scrollBy({top: r.top - b.top - 12, behavior: "smooth"});
+  else if (r.bottom > b.bottom) box.scrollBy({top: r.bottom - b.bottom + 12, behavior: "smooth"});
+}
 function spotlight(i) {
   document.querySelectorAll(".spot").forEach(e => e.classList.remove("spot"));
   clearTimeout(spotT);
   const pick = STEPS[i] && STEPS[i][4];
   if (!pick) return;
-  for (const e of pick()) { if (e) { void e.offsetWidth; e.classList.add("spot") } }
+  for (const e of pick()) { if (e) { void e.offsetWidth; e.classList.add("spot"); showInRail(e) } }
   spotT = setTimeout(() => document.querySelectorAll(".spot").forEach(e => e.classList.remove("spot")), 4200);
 }
 
