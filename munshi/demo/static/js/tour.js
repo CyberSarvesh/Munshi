@@ -131,16 +131,23 @@ let step = -1, playing = false, auto = false, autoT = null;
 $("dots").innerHTML = STEPS.map((s, i) =>
   `<button class="dot" data-i="${i}" data-tip="${i + 1}. ${esc(s[1])}" aria-label="Scene ${i + 1}: ${esc(s[1])}"></button>`).join("");
 document.querySelectorAll(".dot").forEach(b => b.onclick = () => jump(+b.dataset.i));
+$("sceneList").innerHTML = STEPS.map((s, i) =>
+  `<li><button type="button" data-i="${i}"><span class="n">${String(i + 1).padStart(2, "0")}</span><span class="ts">${s[0]}</span><span>${esc(s[1])}</span><span class="ok" aria-hidden="true"></span></button></li>`).join("");
 
 function paint() {
   document.querySelectorAll(".dot").forEach((d, i) => {
     d.className = "dot " + (i < step ? "done" : i === step ? "on" : "");
     if (i === step) d.setAttribute("aria-current", "step"); else d.removeAttribute("aria-current");
   });
+  $("sceneList").querySelectorAll("button").forEach((b, i) => {
+    b.className = i < step ? "done" : i === step ? "on" : "";
+    b.querySelector(".ok").textContent = i < step ? "✓" : "";
+    if (i === step) b.setAttribute("aria-current", "step"); else b.removeAttribute("aria-current");
+  });
   $("prev").hidden = step <= 0;
   $("linkBtn").hidden = step < 0;
   history.replaceState(null, "", sceneURL(step));
-  if (step < 0) { $("num").innerHTML = "—<small>Scene</small>"; return }
+  if (step < 0) { $("num").innerHTML = "—<small>Scenes</small>"; return }
   const [ts, title] = STEPS[step];
   $("num").innerHTML = `${String(step + 1).padStart(2, "0")}<small>${ts} · of ${STEPS.length}</small>`;
   $("ntitle").textContent = title;
@@ -214,7 +221,15 @@ $("reset").onclick = doReset;
 
 /* ---------------- keyboard ---------------- */
 document.addEventListener("keydown", e => {
-  if (e.key === "Escape") { closeCmp(); return hideFinale() }
+  if (e.key === "Escape") { if (!$("scenes").hidden) return closeScenes(true); closeCmp(); return hideFinale() }
+  if (!$("scenes").hidden) {                           // in the scene list, arrows move between scenes
+    const items = [...$("sceneList").querySelectorAll("button")], at = items.indexOf(document.activeElement);
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      items[Math.max(0, Math.min(items.length - 1, (at < 0 ? step : at) + (e.key === "ArrowDown" ? 1 : -1)))].focus();
+    }
+    return;
+  }
   if (!$("cmp").hidden) return;                        // typing in the SIE panel must not drive the walkthrough
   const tag = e.target.tagName;
   if (tag === "INPUT" || tag === "TEXTAREA" || e.target.isContentEditable || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -244,3 +259,31 @@ $("linkBtn").onclick = async () => {
   try { await navigator.clipboard.writeText(url); notice(`Link to ${what} copied.`) }
   catch { notice(`Link to ${what}: ${url}`, 10000) }
 };
+
+/* ---------------- the scene list ---------------- */
+/* The scene number opens a list of all scenes: the next one plays as usual, any other is jumped to. */
+function openScenes() {
+  $("scenes").hidden = false;
+  $("num").setAttribute("aria-expanded", "true");
+  const at = $("sceneList").querySelector(".on") || $("sceneList").querySelector("button");
+  at.scrollIntoView({block: "nearest"});
+  at.focus();
+}
+function closeScenes(refocus = false) {
+  if ($("scenes").hidden) return;
+  $("scenes").hidden = true;
+  $("num").setAttribute("aria-expanded", "false");
+  if (refocus) $("num").focus();
+}
+$("num").onclick = () => $("scenes").hidden ? openScenes() : closeScenes(true);
+$("sceneList").onclick = e => {
+  const b = e.target.closest("button[data-i]");
+  if (!b) return;
+  const i = +b.dataset.i;
+  closeScenes();
+  if (playing || busy) return notice("A scene is still playing. Pick again in a moment.");
+  if (i === step + 1) next(); else jump(i);
+};
+document.addEventListener("click", e => {
+  if (!$("scenes").hidden && !e.target.closest("#scenes, #num")) closeScenes();
+});

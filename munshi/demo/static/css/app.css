@@ -42,9 +42,22 @@ kbd{font:11px var(--mono);padding:1px 5px;border-radius:4px;border:1px solid var
 .btn.primary kbd{border-color:rgba(36,20,0,.3);color:#4a2c00}
 
 /* ---------- narrator ---------- */
-.narr{display:flex;align-items:center;gap:20px;padding:12px 22px;border-bottom:1px solid var(--line);background:linear-gradient(90deg,var(--goldbg),transparent 55%)}
-.narr .num{font:600 34px/1 var(--serif);color:var(--gold);min-width:64px;font-variant-numeric:tabular-nums}
-.narr .num small{display:block;font:500 10.5px var(--sans);letter-spacing:.14em;color:var(--dim);margin-top:5px;text-transform:uppercase}
+.narr{position:relative;display:flex;align-items:center;gap:20px;padding:12px 22px;border-bottom:1px solid var(--line);background:linear-gradient(90deg,var(--goldbg),transparent 55%)}
+.narr .num{font:600 34px/1 var(--serif);color:var(--gold);min-width:64px;font-variant-numeric:tabular-nums;text-align:left;padding:4px 6px;margin:-4px -6px;border-radius:9px;transition:background .15s}
+.narr .num:hover,.narr .num[aria-expanded="true"]{background:rgba(245,165,36,.1)}
+.narr .num small{display:block;font:500 10.5px var(--sans);letter-spacing:.14em;color:var(--dim);margin-top:5px;text-transform:uppercase;white-space:nowrap}
+.narr .num small::after{content:" ▾";letter-spacing:0}
+/* the scene list, opened from the scene number */
+.scenes{position:absolute;z-index:30;top:calc(100% - 6px);left:14px;width:min(340px,calc(100vw - 28px));max-height:min(70vh,560px);overflow-y:auto;padding:6px;border-radius:14px;background:#151b24;border:1px solid var(--line2);box-shadow:0 24px 60px rgba(0,0,0,.6);animation:fadeup .2s both}
+.scenes[hidden]{display:none}
+.scenes ol{list-style:none;margin:0;padding:0}
+.scenes button{display:grid;grid-template-columns:26px 38px 1fr 14px;gap:6px;align-items:baseline;width:100%;padding:7px 9px;border-radius:8px;text-align:left;font-size:13.5px;color:#cdd4de}
+.scenes button:hover{background:#1e2733;color:#fff}
+.scenes .n{font:600 13px var(--serif);color:var(--faint);font-variant-numeric:tabular-nums}
+.scenes .ts{font-size:11px;color:var(--faint);font-variant-numeric:tabular-nums}
+.scenes .done .n,.scenes .done .ok{color:#8a7340}
+.scenes .ok{font-size:11px}
+.scenes .on{background:var(--goldbg);color:#fff}.scenes .on .n{color:var(--gold)}
 .narr .txt{flex:1;min-width:0}
 .narr h2{margin:0 0 3px;font:600 22px/1.15 var(--serif)}
 .narr p{margin:0;color:#c4ccd8;font-size:15px;max-width:1050px}

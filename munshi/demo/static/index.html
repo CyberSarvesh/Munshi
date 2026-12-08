@@ -27,9 +27,10 @@
   <button class="btn" id="prev" title="Previous scene (←)" aria-label="Previous scene" hidden>◀</button>
   <button class="btn primary" id="next">▶ Start demo<kbd>→</kbd></button>
  </header>
- <section class="narr" id="narr" aria-live="polite">
-  <div class="num" id="num">—<small>Scene</small></div>
-  <div class="txt"><h2 id="ntitle">A day with Munshi</h2><p id="ntext">Press <b>Start demo</b> (or <b>→</b>) to walk through one morning at <b>Gupta Agencies</b>, a distributor with ₹3.67 lakh stuck in udhaar. Or just <b>type anything to Munshi</b> on the left phone, the way you would on WhatsApp: <i>"Kaun sabse zyada late hai?"</i></p></div>
+ <section class="narr" id="narr">
+  <button class="num" id="num" aria-haspopup="true" aria-expanded="false" aria-controls="scenes" title="All scenes">—<small>Scenes</small></button>
+  <nav class="scenes" id="scenes" aria-label="All scenes" hidden><ol id="sceneList"></ol></nav>
+  <div class="txt" aria-live="polite"><h2 id="ntitle">A day with Munshi</h2><p id="ntext">Press <b>Start demo</b> (or <b>→</b>) to walk through one morning at <b>Gupta Agencies</b>, a distributor with ₹3.67 lakh stuck in udhaar. Or just <b>type anything to Munshi</b> on the left phone, the way you would on WhatsApp: <i>"Kaun sabse zyada late hai?"</i></p></div>
   <button class="btn link" id="linkBtn" title="Copy a link that opens the demo at this scene" aria-label="Copy a link to this scene" hidden>🔗</button>
   <div class="note">Mock data · nothing is really sent<br>Every reply comes from the real agents</div>
  </section>
