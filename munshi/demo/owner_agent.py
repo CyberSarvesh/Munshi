@@ -304,6 +304,8 @@ class OwnerAgent:
         if not (named or on_screen):
             return {"refused": f"The owner's message is not about {d.name}. Only save what the owner tells you."}
         note = f"Owner, {self.s.day:%d %b}: {fact}"
+        if self.s.noted and self.s.noted[0] == d.id and self.s.noted[1] in d.notes:
+            d.notes.remove(self.s.noted[1])   # code saved the owner's words a moment ago: keep the model's tidier version
         d.notes.insert(0, note)                     # first in the why card, and the Strategist reads it
         if self.s.pipe.memory:
             self.s.pipe.memory.add(d.id, note, "owner")

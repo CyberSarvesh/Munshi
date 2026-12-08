@@ -255,4 +255,27 @@ def test_a_paused_customer_gets_nothing_from_a_number_reply():
 
 
 
+def test_code_pauses_even_when_the_model_ignores_the_owner(script):
+    steps, _ = script
+    s = DemoSession()
+    steps += [say("Ji, theek hai.")]                          # the model calls no tool at all
+    s.owner_text("Ramesh ki tabiyat kharab hai, abhi mat chase karo.")   # the real entry point, not the agent alone
+    assert s.status["d1"] == "paused" and s._deb("d1").notes[0].startswith("Owner,")
+    s.owner_text("1")
+    assert "rok rakhe" in s.owner_chat[-1]["text"] and len(s.debtor_chats["d1"]) == 0
 
+
+def test_two_names_or_no_stop_words_change_nothing(script):
+    steps, _ = script
+    s = DemoSession()
+    steps += [say("ok"), say("ok")]
+    s.owner_text("Ramesh ko bolo ki Sharma ji ne bhi time pe de diya")
+    s.owner_text("Ramesh ka kitna baaki hai?")
+    assert "d1" not in s.status and s.decs["d1"].tone.value == "warm"
+
+
+def test_paused_by_the_agent_also_blocks_a_number_reply():
+    s = DemoSession()
+    s.status["d1"] = "paused"
+    s.owner_text("1")
+    assert len(s.debtor_chats["d1"]) == 0

@@ -26,6 +26,10 @@ from ..pipeline import Pipeline
 from . import owner_agent
 from .owner_agent import OwnerAgent
 
+# The owner telling Munshi to leave someone alone (Hinglish, English, Hindi, Marathi, Tamil).
+STOP_RE = re.compile(r"mat (?:chase|bhej|bolo|pareshan|tang)|(?:reminder|message)s? band|band karo|rok do|ruk jao|"
+                     r"chhod do|don'?t (?:chase|send|remind)|stop (?:chasing|reminding|reminders|messaging)|"
+                     r"मत भेजो|परेशान मत|रोक दो|त्रास देऊ नको|पाठवू नको|தொந்தரவு செய்ய வேண்டாம்|அனுப்ப வேண்டாம்")
 from ..promises import parse_amount, reliability_score
 from ..schemas import Decision, Intent, Invoice, Tone
 
@@ -59,6 +63,7 @@ def _scorecard() -> dict | None:
 
 class DemoSession:
     agent_turns = 0                       # free-text turns this visitor used; survives Reset (see owner_agent.budget)
+    noted: tuple | None = None            # (debtor id, note) code saved from the owner's latest words
 
     def __init__(self, use_memory: bool = True) -> None:
         self.use_memory = use_memory
@@ -174,7 +179,10 @@ class DemoSession:
         d = self._find(low)
         if d:
             return self._card(d)
-        # Anything else is free text: the owner agent (an LLM on SIE with Munshi's tools) handles it.
+        # Anything else is free text. If the owner says a customer is ill, grieving, or not to be chased, code
+        # saves it and re-plans first, so the pause never depends on the LLM choosing to call a tool.
+        self._owner_note(t)
+        # Then the owner agent (an LLM on SIE with Munshi's tools) answers.
         limit = None
         if AGENT_ON:
             limit = owner_agent.budget(self)
@@ -184,6 +192,31 @@ class DemoSession:
                 self.agent_turns -= 1          # the LLM was not reachable: that turn cost nothing
         self._say((f"{limit} " if limit else "Main samajh nahi paya 🙏 ") +
                   "Try: *1* (draft bhejo) · *why 1* · *why meena* · *sharma* · *OK*")
+
+    def _owner_note(self, t: str) -> None:
+        low = t.lower()
+        named = [d for d in self.debtors
+                 if any(re.search(rf"\b{re.escape(w)}\b", low) for w in (d.name.split()[0].lower(), d.shop.split()[0].lower()))]
+        stop = STOP_RE.search(low)
+        if len(named) != 1 or not (stop or negotiator.HARDSHIP_RE.search(t)):
+            return
+        d = named[0]
+        note = f"Owner, {self.day:%d %b}: {' '.join(t.split())[:200]}"
+        if note not in d.notes:
+            d.notes.insert(0, note)
+            if self.pipe.memory:
+                self.pipe.memory.add(d.id, note, "owner")
+        if stop:
+            self.status[d.id] = "paused"
+        old = self.decs.get(d.id)
+        new = self.pipe.decide_one(d.id, self.day)
+        if new:
+            self.decs[d.id] = new
+        self._t(f"strategist -> {d.id} re-planned after the owner's words: "
+                f"{old.tone.value if old else '-'} -> {'paused by owner' if stop else (new.tone.value if new else '-')}")
+        if self.focus and self.focus.get("did") == d.id:
+            self.focus = None
+        self.noted = (d.id, note)
 
     def _number(self, n: int) -> None:
         f = self.focus
@@ -243,6 +276,8 @@ class DemoSession:
         deb = self._deb(did)
         if self.status.get(did) == "settled":
             return self._say(f"{deb.name} ne already paisa de diya hai. Reminder nahi bhejunga ✋")
+        if self.status.get(did) == "paused":
+            return self._say(f"{deb.name} ke reminders aapne rok rakhe hain ✋ Nothing sent.")
         if d.tone in (Tone.PAUSE, Tone.ESCALATE) or not d.draft.strip():
             return self._say(f"{deb.name} ke liye abhi koi message nahi hai (plan: {d.tone.value}). Nothing sent.")
         res = guardian.check(d.draft, d.tone, owner_approved=approved)
