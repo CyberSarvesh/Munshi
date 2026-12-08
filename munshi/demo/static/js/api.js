@@ -36,6 +36,7 @@ async function api(path, payload, minMs = 0, beforeRender = null) {
 function setBusy(b) {
   busy = b;
   $("next").disabled = b || playing;
+  $("prev").disabled = b || playing;
   $("agentsCard").classList.toggle("working", b);
   document.querySelectorAll(".send").forEach(x => { x.disabled = b });
 }

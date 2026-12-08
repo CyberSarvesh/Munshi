@@ -15,11 +15,12 @@
 <div class="app">
  <header class="top">
   <div class="brand"><div class="logo">म</div><div><h1>Munshi</h1><small>Recovers your udhaar without burning your rishte</small></div></div>
-  <div class="dots" id="dots"></div>
+  <nav class="dots" id="dots" aria-label="Demo scenes"></nav>
   <span class="pill" id="sie"><i></i>SIE</span>
   <button class="btn" id="cmpBtn" title="Read a reply with SIE and without it (S)">🔬<span class="lbl"> SIE vs offline</span></button>
-  <button class="btn" id="auto" title="Advance automatically (A)">Autoplay</button>
+  <button class="btn" id="auto" title="Advance automatically (A)" aria-pressed="false">Autoplay</button>
   <button class="btn" id="reset" title="Reset (R)">↺ Reset</button>
+  <button class="btn" id="prev" title="Previous scene (←)" aria-label="Previous scene" hidden>◀</button>
   <button class="btn primary" id="next">▶ Start demo<kbd>→</kbd></button>
  </header>
  <section class="narr" id="narr">
