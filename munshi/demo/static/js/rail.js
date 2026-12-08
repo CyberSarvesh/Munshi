@@ -56,12 +56,12 @@ function renderSide(){
   lastTotal=tot;
   const max=Math.max(...S.debtors.map(d=>d.owed),1);
   $("ledger").innerHTML=S.debtors.map(d=>{const st=d.status==="settled";const t=st?"settled":d.tone;
-    return `<div class="row" data-id="${d.id}"><span class="nm">${esc(d.name)}<small>${esc(d.city)}</small></span><span class="tone t-${t}">${t}</span><span class="amt ${d.owed?"":"zero"}">${d.owed?inr(d.owed):"Paid ✓"}</span><span class="bar"><i style="width:${d.owed/max*100}%;background:${color(d.id)}"></i></span></div>`}).join("");
+    return `<button type="button" class="row" data-id="${d.id}" aria-label="${esc(d.name)}, ${d.owed?"owes "+inr(d.owed):"paid in full"}, ${t}: open chat"><span class="nm">${esc(d.name)}<small>${esc(d.city)}</small></span><span class="tone t-${t}">${t}</span><span class="amt ${d.owed?"":"zero"}">${d.owed?inr(d.owed):"Paid ✓"}</span><span class="bar"><i style="width:${d.owed/max*100}%;background:${color(d.id)}"></i></span></button>`}).join("");
   document.querySelectorAll(".row").forEach(r=>r.onclick=()=>{cur=r.dataset.id;render()});
   renderGym();
   return guardOk;
 }
-function tween(el,a,b){const t0=performance.now(),D=fast?1:1100;(function f(t){const k=Math.min(1,(t-t0)/D),e=1-Math.pow(1-k,3);el.textContent=inr(a+(b-a)*e);if(k<1)requestAnimationFrame(f)})(t0)}
+function tween(el,a,b){const t0=performance.now(),D=fast||reduceMotion.matches?1:1100;(function f(t){const k=Math.min(1,(t-t0)/D),e=1-Math.pow(1-k,3);el.textContent=inr(a+(b-a)*e);if(k<1)requestAnimationFrame(f)})(t0)}
 const PERSONA={honest_late:"Honest but late",excuser:"Chronic excuser",disputer:"Disputer",ghost:"Ghost",partial:"Partial payer",hardship:"Hardship case"};
 let gymDrawn=false;
 function renderGym(){

@@ -122,6 +122,7 @@ async function doRender(){
   }
 }
 async function fly(src,dst,text,stamp){
+  if(reduceMotion.matches)return;                 // the message still appears; it just does not fly
   const a=src.getBoundingClientRect(),b=dst.getBoundingClientRect();
   const el=document.createElement("div");el.className="flight";
   el.innerHTML=(stamp?'<span class="stamp">🛡️ Guardian checked</span>':"")+body(text);
@@ -137,7 +138,7 @@ async function fly(src,dst,text,stamp){
 }
 function ring(d){return d.status==="settled"?"var(--ok)":d.status==="sent"?"var(--wa-acc)":d.tone==="pause"?"#7d6bd6":d.tone==="formal"?"var(--bad)":d.tone==="escalate"?"var(--amber)":"transparent"}
 function renderContacts(){
-  $("contacts").innerHTML=S.debtors.map(d=>`<button class="ct ${d.id===cur?"on":""}" data-id="${d.id}" title="${esc(d.name)}"><div class="av" style="background:${color(d.id)};--ring:${ring(d)}">${initials(d.name)}</div>${esc(d.name.split(" ")[0])}${unread[d.id]?`<span class="badge">${unread[d.id]}</span>`:""}</button>`).join("");
+  $("contacts").innerHTML=S.debtors.map(d=>`<button class="ct ${d.id===cur?"on":""}" data-id="${d.id}" title="${esc(d.name)}" aria-label="${esc(d.name)}${unread[d.id]?`, ${unread[d.id]} new`:""}" ${d.id===cur?'aria-current="true"':""}><div class="av" style="background:${color(d.id)};--ring:${ring(d)}">${initials(d.name)}</div>${esc(d.name.split(" ")[0])}${unread[d.id]?`<span class="badge">${unread[d.id]}</span>`:""}</button>`).join("");
   document.querySelectorAll(".ct").forEach(b=>b.onclick=()=>{cur=b.dataset.id;render()});
 }
 function renderChips(){

@@ -2,6 +2,9 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Munshi · the AI munshi on WhatsApp</title>
+<meta name="description" content="Munshi recovers udhaar on WhatsApp without burning rishte: a team of AI agents on Superlinked SIE.">
+<meta name="theme-color" content="#0e1116">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23f5a524'/%3E%3Ctext x='32' y='45' font-size='38' text-anchor='middle' fill='%232a1700'%3E%E0%A4%AE%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="/static/css/app.css">
 <!-- Classic scripts, run in order after parsing: they share one global scope (util.js first, main.js last). -->
 <script defer src="/static/js/util.js"></script>
@@ -14,47 +17,47 @@
 </head><body>
 <div class="app">
  <header class="top">
-  <div class="brand"><div class="logo">म</div><div><h1>Munshi</h1><small>Recovers your udhaar without burning your rishte</small></div></div>
+  <div class="brand"><div class="logo" aria-hidden="true">म</div><div><h1>Munshi</h1><small>Recovers your udhaar without burning your rishte</small></div></div>
   <nav class="dots" id="dots" aria-label="Demo scenes"></nav>
-  <span class="pill" id="sie"><i></i>SIE</span>
+  <span class="pill" id="sie" role="status"><i></i>SIE</span>
   <button class="btn" id="cmpBtn" title="Read a reply with SIE and without it (S)">🔬<span class="lbl"> SIE vs offline</span></button>
   <button class="btn" id="auto" title="Advance automatically (A)" aria-pressed="false">Autoplay</button>
   <button class="btn" id="reset" title="Reset (R)">↺ Reset</button>
   <button class="btn" id="prev" title="Previous scene (←)" aria-label="Previous scene" hidden>◀</button>
   <button class="btn primary" id="next">▶ Start demo<kbd>→</kbd></button>
  </header>
- <section class="narr" id="narr">
+ <section class="narr" id="narr" aria-live="polite">
   <div class="num" id="num">—<small>Scene</small></div>
   <div class="txt"><h2 id="ntitle">A day with Munshi</h2><p id="ntext">Press <b>Start demo</b> (or <b>→</b>) to walk through one morning at <b>Gupta Agencies</b>, a distributor with ₹3.67 lakh stuck in udhaar. Or just <b>type anything to Munshi</b> on the left phone, the way you would on WhatsApp: <i>"Kaun sabse zyada late hai?"</i></p></div>
   <div class="note">Mock data · nothing is really sent<br>Every reply comes from the real agents</div>
  </section>
  <main>
-  <section class="phone" id="ownerPhone"><div class="screen">
-   <div class="status"><span id="clock1">8:00</span><span>▮▮▮ 5G ▬</span></div>
-   <div class="wah"><div class="av m">म</div><div class="who"><b>Munshi<span class="tick">✓</span></b><small id="ownerSub">Rajesh Gupta's assistant · online</small></div></div>
-   <div class="chat" id="owner"></div>
-   <div class="chips" id="ownerChips"></div>
-   <form class="inp" id="ownerForm"><input id="ownerIn" placeholder="Reply as the owner…" autocomplete="off"><button class="send" aria-label="Send">➤</button></form>
+  <section class="phone" id="ownerPhone" aria-label="Owner's phone: chat with Munshi"><div class="screen">
+   <div class="status" aria-hidden="true"><span id="clock1">8:00</span><span>▮▮▮ 5G ▬</span></div>
+   <div class="wah"><div class="av m" aria-hidden="true">म</div><div class="who"><b>Munshi<span class="tick" aria-label="verified">✓</span></b><small id="ownerSub">Rajesh Gupta's assistant · online</small></div></div>
+   <div class="chat" id="owner" role="log" aria-live="polite" aria-label="Chat between the owner and Munshi"></div>
+   <div class="chips" id="ownerChips" aria-label="Suggested replies"></div>
+   <form class="inp" id="ownerForm"><input id="ownerIn" placeholder="Reply as the owner…" autocomplete="off" aria-label="Message to Munshi, as the owner"><button class="send" aria-label="Send">➤</button></form>
   </div></section>
-  <section class="phone" id="debtorPhone"><div class="screen">
-   <div class="status"><span id="clock2">8:00</span><span>▮▮▮ 4G ▬</span></div>
-   <div class="contacts" id="contacts"></div>
-   <div class="wah"><div class="av" id="dAv">–</div><div class="who"><b id="dName">–</b><small id="dSub">–</small></div></div>
-   <div class="chat" id="dchat"></div>
-   <div class="chips" id="dChips"></div>
-   <form class="inp" id="dForm"><input id="dIn" placeholder="Reply as the debtor (any language)…" autocomplete="off"><button type="button" class="mic" id="dMic" title="Record a voice note (SIE Whisper writes it down)" aria-label="Record a voice note" hidden>🎤</button><button class="send" aria-label="Send">➤</button></form>
+  <section class="phone" id="debtorPhone" aria-label="Customer's phone"><div class="screen">
+   <div class="status" aria-hidden="true"><span id="clock2">8:00</span><span>▮▮▮ 4G ▬</span></div>
+   <div class="contacts" id="contacts" aria-label="Customers"></div>
+   <div class="wah"><div class="av" id="dAv" aria-hidden="true">–</div><div class="who"><b id="dName">–</b><small id="dSub">–</small></div></div>
+   <div class="chat" id="dchat" role="log" aria-live="polite" aria-label="Chat between the business and this customer"></div>
+   <div class="chips" id="dChips" aria-label="Sample customer replies"></div>
+   <form class="inp" id="dForm"><input id="dIn" placeholder="Reply as the debtor (any language)…" autocomplete="off" aria-label="Reply as the customer, in any language"><button type="button" class="mic" id="dMic" title="Record a voice note (SIE Whisper writes it down)" aria-label="Record a voice note" hidden>🎤</button><button class="send" aria-label="Send">➤</button></form>
   </div></section>
-  <aside class="rail">
+  <aside class="rail" aria-label="What Munshi is doing">
    <div class="card" id="agentsCard"><h3>Agents at work <span id="lastAct">waiting</span></h3>
     <div class="agents" id="agents"></div>
-    <div class="log" id="log"></div></div>
+    <div class="log" id="log" aria-label="Live agent log"></div></div>
    <div class="card" id="ledgerCard"><h3>Ledger <span>Gupta Agencies</span></h3>
     <div class="total"><div class="big" id="owed">–</div><div id="delta"></div></div>
     <div class="sub">total udhaar outstanding · 6 shopkeepers</div>
     <div id="ledger"></div></div>
    <div class="card"><h3>Bank SMS <span>simulate a payment</span></h3>
     <form id="smsForm"><div class="sms"><div class="from"><b>HDFC-BK</b><span>now</span></div>
-     <input id="smsIn" value="UPI/CR/412345/RAMESH K/HDFC Rs 42000.00 credited on 10-12-2026" spellcheck="false"></div>
+     <input id="smsIn" value="UPI/CR/412345/RAMESH K/HDFC Rs 42000.00 credited on 10-12-2026" spellcheck="false" aria-label="Bank SMS text"></div>
      <div class="smsrow"><button type="button" class="btn" id="smsAlt">Try a messy one</button><button class="btn go">Deliver to owner's phone</button></div></form></div>
    <div class="card" id="gymCard"><h3>Debtor Gym <span>30-day simulation</span></h3><div id="gym"><span class="spin"></span>Running the simulation…</div></div>
   </aside>
@@ -65,7 +68,7 @@
  <div class="eyebrow">Why SIE · the same reply, read twice</div><h2 id="cmpTitle">With SIE, and without it.</h2>
  <p>Munshi reads every reply with SIE models. Without SIE it falls back to simple local rules. Pick a reply from our held-out set (never tuned on), or type your own in any language.</p>
  <div class="cmpchips" id="cmpChips"></div>
- <form class="cmpform" id="cmpForm"><input id="cmpIn" maxlength="500" placeholder="e.g. INV-202 ka maal kam aaya, Suresh se baat karo" autocomplete="off"><button class="btn primary">Read it</button></form>
+ <form class="cmpform" id="cmpForm"><input id="cmpIn" maxlength="500" placeholder="e.g. INV-202 ka maal kam aaya, Suresh se baat karo" autocomplete="off" aria-label="A customer reply to read"><button class="btn primary">Read it</button></form>
  <div id="cmpOut" aria-live="polite"></div><div class="cmpnote" id="cmpNote"></div></div></div>
 <div class="finale" id="finale" role="dialog" aria-modal="true" aria-labelledby="finTitle" hidden><div class="fin"><button class="close" id="finClose" aria-label="Close">Esc ✕</button>
  <div class="eyebrow">Debtor Gym · 30-day simulation</div><h2 id="finTitle">Measured, not vibes.</h2>
@@ -74,4 +77,5 @@
  <div id="finGym"></div>
  <div id="finAgent"></div></div></div>
 <div class="toast" id="srvNote" role="status" aria-live="polite" hidden></div>
+<noscript><p style="padding:20px">Munshi's demo needs JavaScript.</p></noscript>
 </body></html>

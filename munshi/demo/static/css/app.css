@@ -1,7 +1,7 @@
 /* Munshi demo: the stage, the two WhatsApp phones, the right rail and the overlays. Dark theme only. */
 :root{
   --stage:#0e1116;--stage2:#141922;--line:#232a35;--line2:#2c3542;
-  --ink:#eef1f5;--dim:#8b95a5;--faint:#5b6574;
+  --ink:#eef1f5;--dim:#8b95a5;--faint:#768191;   /* --faint: 4.8:1 on the stage, readable at 11px */
   --gold:#f5a524;--gold2:#ffcf70;--goldbg:rgba(245,165,36,.12);
   --wa-bg:#0b141a;--wa-head:#1f2c34;--wa-in:#202c33;--wa-out:#005c4b;--wa-acc:#00a884;--wa-dim:#8696a0;
   --ok:#2fd18b;--okbg:rgba(47,209,139,.12);--bad:#ff5d5d;--badbg:rgba(255,93,93,.12);--amber:#ffb547;--blue:#5aa9ff;
@@ -180,7 +180,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 370px;gap:18
 .delta{font-size:12.5px;font-weight:650;padding:3px 8px;border-radius:99px;animation:pop .4s both}
 .delta.down{background:var(--okbg);color:var(--ok)}.delta.up{background:rgba(90,169,255,.14);color:var(--blue)}
 .sub{color:var(--dim);font-size:12px;margin:3px 0 10px}
-.row{display:grid;grid-template-columns:1fr auto 74px;gap:8px;align-items:center;padding:5px 0;border-top:1px solid #1a212b;font-size:13px;cursor:pointer}
+.row{display:grid;grid-template-columns:1fr auto 74px;gap:8px;align-items:center;width:100%;padding:5px 0;border-top:1px solid #1a212b;font-size:13px;text-align:left;border-radius:0}
 .row:hover .nm{color:#fff}
 .row .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#cdd4de}
 .row .nm small{color:var(--faint);margin-left:5px;font-size:11px}
@@ -256,14 +256,11 @@ main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 370px;gap:18
 @media (max-width:1000px){body{overflow:auto;overflow-x:hidden}.app{height:auto}main{grid-template-columns:minmax(0,1fr)}.rail{min-width:0}.phone{height:640px}.dots{display:none}.narr .note{display:none}.top{flex-wrap:wrap;row-gap:8px}#auto{display:inline-block}.narr{padding:10px 14px;gap:12px}.narr .num{min-width:44px;font-size:26px}}
 @media (max-width:520px){.top{padding:8px 12px}.top .btn{padding:7px 9px;font-size:13px}.narr p{font-size:14px}}
 
-/* ---------- notices ---------- */
+/* ---------- notices, dialogs ---------- */
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:99;max-width:min(560px,92vw);padding:10px 16px;border-radius:10px;
   background:#1d2430;border:1px solid var(--line2);color:var(--ink);font-size:13.5px;box-shadow:0 8px 30px rgba(0,0,0,.5);animation:fadeup .25s both}
 .toast[hidden]{display:none}
 .err{color:var(--bad)}
-.send:disabled{opacity:.5;cursor:wait}
-
-/* ---------- dialogs ---------- */
 .fin .method,.cmpnote .method{margin-top:8px;color:var(--faint);font-size:12.5px}
 .fin .eyebrow.gap{margin-top:22px}.fin .eyebrow.gap+.tiles{margin-top:8px}
 code{font:12px var(--mono);color:var(--dim)}
@@ -279,3 +276,17 @@ code{font:12px var(--mono);color:var(--dim)}
 .dr .bar i{display:block;height:100%;border-radius:5px;background:#5a6474;transition:width .9s cubic-bezier(.2,.8,.2,1)}
 .dr .bar i.win{background:var(--ok)}
 .dr.bot{color:var(--dim)}.dr.bot .bar i:not(.win){background:#b55454}
+
+/* ---------- keyboard focus: always visible ---------- */
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.inp input:focus-visible,.cmpform input:focus-visible{outline:none;box-shadow:0 0 0 2px var(--wa-acc)}
+.sms input:focus-visible{outline:none}
+.sms:focus-within{border-color:var(--gold)}
+.row:focus-visible{outline-offset:-1px;border-radius:6px}
+.dot:focus-visible{transform:scaleY(1.6)}
+.send:disabled{opacity:.5;cursor:wait}
+
+/* ---------- less motion when the visitor asks for it ---------- */
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+}
