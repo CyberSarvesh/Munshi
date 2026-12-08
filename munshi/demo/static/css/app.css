@@ -295,6 +295,19 @@ main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 370px;gap:18
   40%{outline-color:var(--gold);box-shadow:0 0 26px rgba(245,165,36,.35)}}
 .narr .link{flex:none;padding:6px 10px;font-size:15px}
 
+/* ---------- phones: one panel at a time ---------- */
+.tabs{display:none}
+@media (max-width:1000px){
+  .app{grid-template-rows:auto}
+  .tabs{display:flex;gap:4px;position:sticky;top:0;z-index:20;padding:6px 10px;background:rgba(14,17,22,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+  .tabs button{position:relative;flex:1;padding:8px 6px;border-radius:9px;font-size:13.5px;font-weight:600;color:var(--dim);white-space:nowrap}
+  .tabs button[aria-pressed="true"]{background:var(--stage2);color:var(--gold);box-shadow:inset 0 0 0 1px rgba(245,165,36,.35)}
+  .tabs button.new::after{content:"";position:absolute;top:6px;right:calc(50% - 46px);width:8px;height:8px;border-radius:50%;background:var(--wa-acc);box-shadow:0 0 0 2px var(--stage)}
+  main[data-tab="owner"] #debtorPhone,main[data-tab="owner"] .rail,
+  main[data-tab="customer"] #ownerPhone,main[data-tab="customer"] .rail,
+  main[data-tab="rail"] .phone{display:none}
+  .phone{height:min(640px,calc(100svh - 64px))}
+}
 /* ---------- notices, dialogs ---------- */
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:99;max-width:min(560px,92vw);padding:10px 16px;border-radius:10px;
   background:#1d2430;border:1px solid var(--line2);color:var(--ink);font-size:13.5px;box-shadow:0 8px 30px rgba(0,0,0,.5);animation:fadeup .25s both}

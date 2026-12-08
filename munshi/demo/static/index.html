@@ -9,6 +9,7 @@
 <!-- Classic scripts, run in order after parsing: they share one global scope (util.js first, main.js last). -->
 <script defer src="/static/js/util.js"></script>
 <script defer src="/static/js/chat.js"></script>
+<script defer src="/static/js/tabs.js"></script>
 <script defer src="/static/js/rail.js"></script>
 <script defer src="/static/js/chain.js"></script>
 <script defer src="/static/js/api.js"></script>
@@ -34,7 +35,12 @@
   <button class="btn link" id="linkBtn" title="Copy a link that opens the demo at this scene" aria-label="Copy a link to this scene" hidden>🔗</button>
   <div class="note">Mock data · nothing is really sent<br>Every reply comes from the real agents</div>
  </section>
- <main>
+ <nav class="tabs" id="tabs" aria-label="Show">
+  <button type="button" data-tab="owner" aria-pressed="true">Owner</button>
+  <button type="button" data-tab="customer" aria-pressed="false">Customer</button>
+  <button type="button" data-tab="rail" aria-pressed="false">Agents &amp; ledger</button>
+ </nav>
+ <main data-tab="owner">
   <section class="phone" id="ownerPhone" aria-label="Owner's phone: chat with Munshi"><div class="screen">
    <div class="status" aria-hidden="true"><span id="clock1">8:00</span><span>▮▮▮ 5G ▬</span></div>
    <div class="wah"><div class="av m" aria-hidden="true">म</div><div class="who"><b>Munshi<span class="tick" aria-label="verified">✓</span></b><small id="ownerSub">Rajesh Gupta's assistant · online</small></div></div>
@@ -50,7 +56,7 @@
    <div class="chips" id="dChips" aria-label="Sample customer replies"></div>
    <form class="inp" id="dForm"><input id="dIn" placeholder="Reply as the debtor (any language)…" autocomplete="off" aria-label="Reply as the customer, in any language"><button type="button" class="mic" id="dMic" title="Record a voice note (SIE Whisper writes it down)" aria-label="Record a voice note" hidden>🎤</button><button class="send" aria-label="Send">➤</button></form>
   </div></section>
-  <aside class="rail" aria-label="What Munshi is doing">
+  <aside class="rail" id="rail" aria-label="What Munshi is doing">
    <div class="card" id="agentsCard"><h3>Agents at work <span id="lastAct">waiting</span></h3>
     <div class="agents" id="agents"></div>
     <div class="chain" id="chain" aria-live="polite"><div class="ch-head"><span>What just happened</span></div><div class="ch-steps"><span class="none">Send a message or start the demo: the agents that work on it show up here, in order.</span></div></div>

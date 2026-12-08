@@ -94,6 +94,9 @@ async function doRender(){
   const ownerFull=oc.length<seen.owner||!od.children.length;
   if(ownerFull)full(od,oc,ownerMine);
   seen.owner=oc.length;
+  // something new where it is not shown (phones: another tab)
+  if(!ownerFull&&oc.slice(ownerFrom).some(m=>m.who!=="owner"))tabNew("owner");
+  if(S.debtors.some(x=>S.debtor_chats[x.id].length>(seen.debtor[x.id]??0)))tabNew("customer");
   // debtor chats: unread badges for others
   for(const d of S.debtors){const n=S.debtor_chats[d.id].length,s=seen.debtor[d.id]??0;if(n<s){seen.debtor[d.id]=0;unread[d.id]=0}if(d.id!==cur&&n>(seen.debtor[d.id]??0)){unread[d.id]=n-(seen.debtor[d.id]??0)}}
   renderContacts();
@@ -123,6 +126,7 @@ async function doRender(){
 }
 async function fly(src,dst,text,stamp){
   if(reduceMotion.matches)return;                 // the message still appears; it just does not fly
+  if(!src.offsetParent||!dst.offsetParent)return;  // one phone is on another tab
   const a=src.getBoundingClientRect(),b=dst.getBoundingClientRect();
   const el=document.createElement("div");el.className="flight";
   el.innerHTML=(stamp?'<span class="stamp">🛡️ Guardian checked</span>':"")+body(text);

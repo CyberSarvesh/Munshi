@@ -1,7 +1,10 @@
 "use strict";
 /* The scripted walkthrough: scenes, progress dots, autoplay and keyboard shortcuts. */
 
-function focusPhone(which) { ["ownerPhone", "debtorPhone"].forEach(id => $(id).classList.toggle("focus", id === which)) }
+function focusPhone(which) {
+  ["ownerPhone", "debtorPhone"].forEach(id => $(id).classList.toggle("focus", id === which));
+  if (which) showTab(which === "ownerPhone" ? "owner" : "customer");    // phones: show the phone the scene is about
+}
 
 /* ---------------- what each scene points at ---------------- */
 /* After a scene's messages have appeared, the things its narration talks about glow for a moment. */

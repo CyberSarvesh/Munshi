@@ -61,7 +61,7 @@ function renderSide(){
   const max=Math.max(...S.debtors.map(d=>d.owed),1);
   $("ledger").innerHTML=S.debtors.map(d=>{const st=d.status==="settled";const t=st?"settled":d.tone;
     return `<button type="button" class="row" data-id="${d.id}" aria-label="${esc(d.name)}, ${d.owed?"owes "+inr(d.owed):"paid in full"}, ${t}: open chat"><span class="nm">${esc(d.name)}<small>${esc(d.city)}</small></span><span class="tone t-${t}">${t}</span><span class="amt ${d.owed?"":"zero"}">${d.owed?inr(d.owed):"Paid ✓"}</span><span class="bar"><i style="width:${d.owed/max*100}%;background:${color(d.id)}"></i></span></button>`}).join("");
-  document.querySelectorAll(".row").forEach(r=>r.onclick=()=>{cur=r.dataset.id;render()});
+  document.querySelectorAll(".row").forEach(r=>r.onclick=()=>{cur=r.dataset.id;showTab("customer");render()});
   renderGym();
   return guardOk;
 }
