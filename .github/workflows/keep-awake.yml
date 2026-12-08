@@ -1,0 +1,32 @@
+# Keeps the free Render demo from going to sleep, so a judge opening the link never waits a minute for it.
+# See scripts/keep_awake.sh. Free for public repositories.
+#
+# To use another address, set a repository variable DEMO_URL (Settings → Secrets and variables → Actions
+# → Variables). To stop pinging, disable this workflow in the Actions tab.
+# GitHub turns off scheduled workflows in a public repository after 60 days with no commits.
+name: Keep demo awake
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"     # every 10 minutes (GitHub may start a run a few minutes late)
+  workflow_dispatch: {}         # "Run workflow" button, to wake it by hand
+
+permissions:
+  contents: read                # to check out the script; nothing is written
+
+concurrency:
+  group: keep-awake
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+      - name: Ping the demo twice, 5 minutes apart
+        env:
+          DEMO_URL: ${{ vars.DEMO_URL || 'https://munshi-l95o.onrender.com' }}
+        run: bash scripts/keep_awake.sh

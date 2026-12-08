@@ -386,6 +386,14 @@ across all visitors (default 40). Past either limit the command parser answers a
 the three agent scenes with a note. Without SIE keys the demo still
 runs on local fallbacks, and the badge on the page says so.
 
+**Keeping the free Render demo awake.** Render's free tier sleeps after 15 minutes with no visitors, and waking
+takes about a minute. The `Keep demo awake` GitHub Actions workflow (`.github/workflows/keep-awake.yml`) pings
+`/healthz` about every 5 minutes; `/healthz` answers `{"ok":true}` without taking a visitor's seat or setting a
+cookie. Point it elsewhere with a repository variable `DEMO_URL`, run it by hand from the Actions tab, or
+disable it there. GitHub starts scheduled runs late at busy times, so an occasional cold start can still slip
+through; an outside monitor such as UptimeRobot on `/healthz` is the belt to this pair of braces. GitHub turns
+off scheduled workflows in a public repository after 60 days without a commit.
+
 ### Real WhatsApp (Twilio sandbox, optional)
 
 A judge joins the Twilio sandbox on their own phone, plays a debtor, and the owner's side runs in the browser.
