@@ -223,6 +223,10 @@ class Handler(BaseHTTPRequestHandler):
         if m and (SAMPLES / m.group(1)).is_file():
             body = (SAMPLES / m.group(1)).read_bytes()
             return self._send(body, "image/png" if m.group(2) == "png" else "audio/mpeg", {"Cache-Control": "max-age=3600"})
+        m = re.fullmatch(r"/static/(css/[\w-]+\.css|js/[\w-]+\.js)(?:\?[\w=.-]*)?", self.path)
+        if m and (STATIC / m.group(1)).is_file():         # only names from the pattern: no "..", no other folders
+            ctype = "text/css" if m.group(1).endswith(".css") else "text/javascript"
+            return self._send((STATIC / m.group(1)).read_bytes(), f"{ctype}; charset=utf-8", {"Cache-Control": "no-cache"})
         if self.path == "/api/voice/brief":
             sid, entry = self._session()
             with entry.lock, events.bind(sid):

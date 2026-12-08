@@ -32,7 +32,7 @@ from munshi import mock_data as m  # noqa: E402
 from munshi.agents import reconciler  # noqa: E402
 from munshi.pipeline import Pipeline  # noqa: E402
 
-# The five messy SMS the demo's "Try a messy one" button cycles through (munshi/demo/static/index.html)
+# The five messy SMS the demo's "Try a messy one" button cycles through (munshi/demo/static/js/api.js)
 MESSY = [
     ("UPI/CR/412345/RAMESH K/HDFC Rs 42000.00 credited on 10-12-2026", "d1"),
     ("A/c XX4521 credited INR 5,000 UPI Ref 6612 from VPA laxmi.iyer@okaxis", "d5"),

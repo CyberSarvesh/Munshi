@@ -322,7 +322,7 @@ munshi/
 │   ├── brief.py          # "Aaj ka Hisaab" owner brief
 │   ├── pipeline.py       # wires every agent together
 │   ├── gym.py            # Debtor Gym: personas + metrics (python -m munshi.gym)
-│   ├── demo/             # python -m munshi.demo: server, session, single-page UI
+│   ├── demo/             # python -m munshi.demo: server, session; static/ holds the page (index.html, css/, js/)
 │   └── agents/
 │       ├── reader.py     # khata / GST invoice / WhatsApp export → ledger entries
 │       ├── reconciler.py # bank SMS → debtor → invoice

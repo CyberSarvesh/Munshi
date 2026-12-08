@@ -1,0 +1,15 @@
+"use strict";
+/* Shared helpers and page state. Loaded first; every other script uses these globals. */
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+const inr=n=>"₹"+Math.round(n).toLocaleString("en-IN");
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let S=null,cur="d1",busy=false,fast=false;
+const seen={owner:0,debtor:{}},unread={};let traceSeen=0,shownCur=null,lastTotal=null;
+const LANG={hinglish:"Hinglish",hi:"Hindi",mr:"Marathi",ta:"Tamil",en:"English",gu:"Gujarati"};
+const PAL=["#2e7d6b","#9a5b2e","#5d4fa8","#a33f52","#2f6fa6","#7a6a2a"];
+const color=id=>PAL[(parseInt(id.slice(1))-1)%PAL.length];
+const initials=n=>n.replace(/ ji$/,"").split(/\s+/).map(w=>w[0]).join("").slice(0,2).toUpperCase();
+function notice(msg){let n=$("srvNote");if(!n){n=document.createElement("div");n.id="srvNote";
+  n.style.cssText="position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:10px;font:13px system-ui;z-index:99;box-shadow:0 4px 16px #0006";
+  document.body.appendChild(n)}n.textContent=msg;n.style.display="block";clearTimeout(n._t);n._t=setTimeout(()=>n.style.display="none",4000)}
