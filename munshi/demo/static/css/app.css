@@ -255,3 +255,10 @@ main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 370px;gap:18
 @media (max-width:1120px){#cmpBtn .lbl,#auto{display:none}.ct .av{width:30px;height:30px;font-size:11.5px}.ct{font-size:10.5px}}
 @media (max-width:1000px){body{overflow:auto;overflow-x:hidden}.app{height:auto}main{grid-template-columns:minmax(0,1fr)}.rail{min-width:0}.phone{height:640px}.dots{display:none}.narr .note{display:none}.top{flex-wrap:wrap;row-gap:8px}#auto{display:inline-block}.narr{padding:10px 14px;gap:12px}.narr .num{min-width:44px;font-size:26px}}
 @media (max-width:520px){.top{padding:8px 12px}.top .btn{padding:7px 9px;font-size:13px}.narr p{font-size:14px}}
+
+/* ---------- notices ---------- */
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:99;max-width:min(560px,92vw);padding:10px 16px;border-radius:10px;
+  background:#1d2430;border:1px solid var(--line2);color:var(--ink);font-size:13.5px;box-shadow:0 8px 30px rgba(0,0,0,.5);animation:fadeup .25s both}
+.toast[hidden]{display:none}
+.err{color:var(--bad)}
+.send:disabled{opacity:.5;cursor:wait}
