@@ -65,11 +65,9 @@ function tween(el,a,b){const t0=performance.now(),D=fast?1:1100;(function f(t){c
 const PERSONA={honest_late:"Honest but late",excuser:"Chronic excuser",disputer:"Disputer",ghost:"Ghost",partial:"Partial payer",hardship:"Hardship case"};
 let gymDrawn=false;
 function renderGym(){
-  const g=S.gym;if(g.state!=="done"){gymDrawn=false;$("gym").innerHTML=g.state==="error"?`<span style="color:var(--bad)">Gym error: ${esc(g.error)}</span>`:'<span class="spin"></span>Running the 30-day simulation…';return}
+  const g=S.gym;if(g.state!=="done"){gymDrawn=false;$("gym").innerHTML=g.state==="error"?`<span class="err">Gym error: ${esc(g.error)}</span>`:'<span class="spin"></span>Running the 30-day simulation…';return}
   if(gymDrawn)return;gymDrawn=true;
   const pct=x=>Math.round(x*100)+"%";
-  const owedOf=id=>{const d=S.debtors.find(x=>x.id===id);return d?d.owed:0};
-  const START={d1:42000,d2:85000,d3:60000,d4:120000,d5:30000,d6:30000};
   $("gym").innerHTML=`<div class="tiles">
    <div class="tile"><div class="v good">${pct(g.recovery)}</div><div class="k">recovered in 30 days</div></div>
    <div class="tile"><div class="v">${g.days_to_cash==null?"n/a":g.days_to_cash.toFixed(1)}</div><div class="k">days to cash</div></div>
@@ -82,6 +80,7 @@ function renderGym(){
     <div class="r"><span>Messages sent</span><span class="me">${g.sent}</span><span class="bot">${b.sent}</span></div>
     <div class="r"><span>…to someone grieving or disputing</span><span class="me">${g.sensitive}</span><span class="bot">${b.sensitive}</span></div>
     <div class="r"><span>Relationship score</span><span class="me">${g.relationship.toFixed(2)}</span><span class="bot">${b.relationship.toFixed(2)}</span></div></div>`})():""}
-   <div class="pers">${Object.entries(g.personas||{}).map(([id,p])=>{const tot=START[id]||owedOf(id)||1;return `<div class="per" title="${p.nudges} nudges · sentiment ${p.sentiment.toFixed(2)}"><span>${PERSONA[p.kind]||p.kind}</span><span class="pb"><i style="width:${Math.min(100,p.paid/tot*100)}%"></i></span><span>${p.paid?inr(p.paid):p.nudges?"–":"left alone"}</span></div>`}).join("")}</div>
+   <div class="pers">${Object.entries(g.personas||{}).map(([id,p])=>{const tot=p.owed||1;   // what this persona owed on day 1 (from the server)
+    return `<div class="per" title="${p.nudges} nudges · sentiment ${p.sentiment.toFixed(2)}"><span>${PERSONA[p.kind]||p.kind}</span><span class="pb"><i style="width:${Math.min(100,p.paid/tot*100)}%"></i></span><span>${p.paid?inr(p.paid):p.nudges?"–":"left alone"}</span></div>`}).join("")}</div>
    <div class="fine">Scripted debtor personas with hidden ground truth; owner simulated. The disputer, ghost and hardship case are <i>meant</i> to get no pressure.</div>`;
 }

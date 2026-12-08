@@ -61,15 +61,16 @@
  </main>
 </div>
 <div class="flip" id="flip" hidden><div><div class="cal"><div class="mo">December</div><div class="d" id="flipD">5</div><div class="wd" id="flipW">Saturday</div></div><div class="cap">The owner runs the shop. Munshi keeps watch.</div></div></div>
-<div class="finale" id="cmp" hidden><div class="fin"><button class="close" id="cmpClose">Esc ✕</button>
- <div class="eyebrow">Why SIE · the same reply, read twice</div><h2>With SIE, and without it.</h2>
+<div class="finale" id="cmp" role="dialog" aria-modal="true" aria-labelledby="cmpTitle" hidden><div class="fin"><button class="close" id="cmpClose" aria-label="Close">Esc ✕</button>
+ <div class="eyebrow">Why SIE · the same reply, read twice</div><h2 id="cmpTitle">With SIE, and without it.</h2>
  <p>Munshi reads every reply with SIE models. Without SIE it falls back to simple local rules. Pick a reply from our held-out set (never tuned on), or type your own in any language.</p>
  <div class="cmpchips" id="cmpChips"></div>
  <form class="cmpform" id="cmpForm"><input id="cmpIn" maxlength="500" placeholder="e.g. INV-202 ka maal kam aaya, Suresh se baat karo" autocomplete="off"><button class="btn primary">Read it</button></form>
- <div id="cmpOut"></div><div class="cmpnote" id="cmpNote"></div></div></div>
-<div class="finale" id="finale" hidden><div class="fin"><button class="close" id="finClose">Esc ✕</button>
- <div class="eyebrow">Debtor Gym · 30-day simulation</div><h2>Measured, not vibes.</h2>
+ <div id="cmpOut" aria-live="polite"></div><div class="cmpnote" id="cmpNote"></div></div></div>
+<div class="finale" id="finale" role="dialog" aria-modal="true" aria-labelledby="finTitle" hidden><div class="fin"><button class="close" id="finClose" aria-label="Close">Esc ✕</button>
+ <div class="eyebrow">Debtor Gym · 30-day simulation</div><h2 id="finTitle">Measured, not vibes.</h2>
  <p>Six debtor personas with hidden ground truth, the same 30 days for Munshi and for a plain reminder bot. Every change to Munshi is scored here before it ships.</p>
+ <div id="finHead"></div>
  <div id="finGym"></div>
  <div id="finAgent"></div></div></div>
 <div class="toast" id="srvNote" role="status" aria-live="polite" hidden></div>
