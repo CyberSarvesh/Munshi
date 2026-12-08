@@ -22,7 +22,8 @@ function traceRow(line,isNew){
   return `<div class="${isNew?"new":""}"><span class="a">${id?NAME[id]:p}</span><span class="${cls}">${esc(txt)}</span></div>`;
 }
 function lightFor(line,delay){const [p,...r]=line.split(" -> "),id=PREFIX[p.trim()];if(!id)return;const t=r.join("");
-  setTimeout(()=>light(id,id==="grd"?(t.startsWith("ok")||t.includes(", ok")?"ok":"blk"):"act"),delay);
+  const cls=id==="grd"?(t.startsWith("ok")||t.includes(", ok")?"ok":"blk"):"act";
+  setTimeout(()=>light(id,cls),delay);chainAdd(id,cls);
   $("lastAct").textContent=NAME[id]+" just ran"}
 const OPS={encode:"encode",score:"rerank",classify:"zero-shot classify",extract:"extract",ocr:"OCR"};
 const fmtMs=ms=>ms>=1000?(ms/1000).toFixed(1)+" s":ms+" ms";
@@ -35,7 +36,7 @@ let streamGuard=false;
 function connectStream(){
   const es=new EventSource("/api/events");
   es.onmessage=ev=>{let e;try{e=JSON.parse(ev.data)}catch{return}
-    if(e.kind==="sie"){logAdd(sieRow(e));const p=$("sie");p.classList.remove("blip");void p.offsetWidth;p.classList.add("blip")}
+    if(e.kind==="sie"){logAdd(sieRow(e));chainSie(e);const p=$("sie");p.classList.remove("blip");void p.offsetWidth;p.classList.add("blip")}
     else if(e.kind==="trace"&&e.n>traceSeen){traceSeen=e.n;logAdd(traceRow(e.line,true));lightFor(e.line,0);
       if(/^guardian -> (ok|formal, owner_approved, ok)/.test(e.line))streamGuard=true}};
 }

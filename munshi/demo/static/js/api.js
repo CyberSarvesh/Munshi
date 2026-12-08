@@ -7,22 +7,25 @@ const OFFLINE_MSG = "Can't reach Munshi's server. On free hosting it may be waki
    An error never wipes the screen: the last good state stays. */
 async function api(path, payload, minMs = 0, beforeRender = null) {
   setBusy(true);
+  chainStart();
   let j;
   try {
     const req = fetch(path, {
       method: payload === undefined ? "GET" : "POST",
       headers: {"Content-Type": "application/json"},
       body: payload === undefined ? undefined : JSON.stringify(payload),
-    }).then(r => r.json());                      // a host's HTML error page (502, 503) fails here too
+    }).then(r => r.json()).finally(chainAnswered); // a host's HTML error page (502, 503) fails here too
     [j] = await Promise.all([req, sleep(minMs)]);
   } catch (e) {
     console.error(e);
     setBusy(false);
+    chainEnd(false);
     notice(OFFLINE_MSG, 6000);
     return false;
   }
   if (!j || j.error) {                           // e.g. 503 busy, or a message that is too long
     setBusy(false);
+    chainEnd(false);
     notice(j && (j.message || j.error) || "Server error");
     return false;
   }
@@ -30,6 +33,7 @@ async function api(path, payload, minMs = 0, beforeRender = null) {
   if (beforeRender) beforeRender();
   await render();
   setBusy(false);
+  chainEnd();
   return true;
 }
 
@@ -80,14 +84,17 @@ async function toggleRec() {
     if (Date.now() - t0 < 700 || !blob.size) return notice("Hold on a little longer: that voice note was empty.");
     const fmt = /ogg/.test(blob.type) ? "ogg" : /mp4/.test(blob.type) ? "mp4" : "webm";
     setBusy(true);
+    chainStart();
     try {
       const res = await fetch(`/api/voice?debtor=${encodeURIComponent(who)}&fmt=${fmt}`, {method: "POST", body: blob});
       const j = await res.json();
-      if (j.error) { setBusy(false); return notice(j.message || j.error) }
+      chainAnswered();
+      if (j.error) { setBusy(false); chainEnd(false); return notice(j.message || j.error) }
       S = j;
-    } catch (e) { setBusy(false); return notice("Could not send the voice note.") }
+    } catch (e) { setBusy(false); chainEnd(false); return notice("Could not send the voice note.") }
     await render();
     setBusy(false);
+    chainEnd();
   };
   r.start();
   const mic = $("dMic");
