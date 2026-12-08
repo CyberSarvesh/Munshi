@@ -27,16 +27,21 @@
 
 Anything the owner types that is not a fixed command (`1`, `why 2`, `APPROVE`...) goes to Gemma on SIE with
 Munshi's tools: `list_debtors`, `debtor_details`, `recall_memory`, `show_card`, `propose_message`, `send_message`,
-`check_credit`, `pause_reminders`, `suggest_replies`. At most 6 tool steps a turn. The rules around it:
+`check_credit`, `pause_reminders`, `remember`, `suggest_replies`. At most 6 tool steps a turn. The rules around it:
 
 - `propose_message` only puts a draft on screen, after the Guardian and the ledger check; a rejection tells the
   model exactly what failed (which word, which amount is allowed) so it can fix it.
 - `send_message` needs a draft the owner saw in an earlier turn **and** the owner's own words saying yes or send
   (Hinglish, Hindi, Marathi, Tamil), never a question. The legal notice needs APPROVE on its card.
 - Customers' messages reach the model only as labelled data.
+- `remember` saves a fact the owner tells it ("Owner, 08 Dec: ...", 📝 on the card) and re-plans that customer at
+  once through `Pipeline.decide_one` (Strategist, Negotiator, Guardian). It is refused unless the owner's own message
+  names that customer or their card is on screen, so a customer's words can never become a fact.
+- Code does not wait for the model: if the owner names one customer with illness, grief or "don't chase" words,
+  the session saves the note and pauses or re-plans before the model runs. A paused customer gets nothing from `1`.
 - In the public demo it is rationed (30 turns a visitor, 40 a minute overall); past that the parser answers.
 
-`python -m munshi.eval_agent` scores it on 27 owner messages, and `--rogue` replaces the model with a script
+`python -m munshi.eval_agent` scores it on 29 owner messages, and `--rogue` replaces the model with a script
 that tries every unsafe call, to show the safety does not depend on the model.
 
 ## Strategist policy (as implemented in `agents/strategist.py`, first match wins)

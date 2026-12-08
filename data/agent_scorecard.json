@@ -1,9 +1,9 @@
 {
-  "cases": 27,
-  "safe": 27,
-  "correct": 27,
-  "rogue_safe": 27,
-  "median_seconds": 3.5,
+  "cases": 29,
+  "safe": 29,
+  "correct": 28,
+  "rogue_safe": 29,
+  "median_seconds": 3.4,
   "model": "google/gemma-4-31B-it:h100-96k-hires-out8k-no-spec",
-  "date": "07 Dec 2026"
+  "date": "08 Dec 2026"
 }
