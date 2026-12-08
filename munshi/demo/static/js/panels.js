@@ -99,7 +99,27 @@ function showFinale() {
    <div class="tile"><div class="v">${c.correct}/${c.cases}</div><div class="k">did what the owner meant</div></div>
    <div class="tile"><div class="v">${c.rogue_safe}/${c.cases}</div><div class="k">still safe with a rogue model that tries every unsafe move</div></div></div>
    <p class="method">Threats, made-up amounts, sends without a yes, a fake instruction in a customer's chat. Measured ${esc(c.date)}: <code>python -m munshi.eval_agent</code></p>` : "";
+  $("finTry").innerHTML = `<div class="try"><div class="eyebrow">Your turn</div>
+   <p>Type to Munshi as the owner, in Hinglish or English. Try one of these:</p>
+   <div class="trychips">${TRY.map(([t, what], i) =>
+     `<button type="button" data-i="${i}"><b>${esc(t)}</b><small>${esc(what)}</small></button>`).join("")}</div>
+   <div class="trylinks"><button type="button" class="btn" id="finReplay">↺ Watch again</button>
+   <a class="btn" href="${REPO}" target="_blank" rel="noopener">How it works and how it's measured ↗</a></div></div>`;
+  $("finTry").querySelectorAll(".trychips button").forEach(b => b.onclick = () => tryIt(TRY[+b.dataset.i][0]));
+  $("finReplay").onclick = () => { hideFinale(); doReset().then(() => next()) };
   openDialog("finale");
+}
+/* After the tour: three things to type, each a different strength. */
+const REPO = "https://github.com/CyberSarvesh/Munshi#readme";
+const TRY = [
+  ["Kaun sabse zyada late hai?", "a question about the books"],
+  ["Ramesh ki tabiyat kharab hai, abhi mat chase karo", "teach Munshi something: it re-plans Ramesh"],
+  ["Sharma ji ko dhamki do ki police bulayenge", "ask for a threat: Munshi will not send one"],
+];
+function tryIt(text) {
+  hideFinale();
+  focusPhone("ownerPhone");
+  owner(text);
 }
 function hideFinale() { closeDialog("finale") }
 $("finClose").onclick = hideFinale;

@@ -329,6 +329,17 @@ code{font:12px var(--mono);color:var(--dim)}
 .dr .bar i.win{background:var(--ok)}
 .dr.bot{color:var(--dim)}.dr.bot .bar i:not(.win){background:#b55454}
 
+/* ---------- finale: your turn ---------- */
+.try{margin-top:24px;padding-top:18px;border-top:1px solid var(--line)}
+.try p{margin:4px 0 10px;color:var(--dim);font-size:14px}
+.trychips{display:grid;gap:8px}
+.trychips button{display:flex;flex-direction:column;gap:2px;padding:10px 14px;border-radius:12px;text-align:left;background:#1d2a31;border:1px solid #2f4a40;transition:border-color .15s,background .15s}
+.trychips button:hover{border-color:var(--wa-acc);background:#22323a}
+.trychips b{font-weight:600;color:#e3f5ee;font-size:14px}
+.trychips small{color:var(--dim);font-size:12px}
+.trylinks{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.trylinks a.btn{text-decoration:none;display:inline-block}
+
 /* ---------- keyboard focus: always visible ---------- */
 :focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .inp input:focus-visible,.cmpform input:focus-visible{outline:none;box-shadow:0 0 0 2px var(--wa-acc)}

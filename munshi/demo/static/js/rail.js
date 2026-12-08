@@ -58,6 +58,7 @@ function renderSide(){
   if(lastTotal!==null&&tot!==lastTotal){const dlt=tot-lastTotal;$("delta").innerHTML=`<span class="delta ${dlt<0?"down":"up"}">${dlt<0?"−":"+"}${inr(Math.abs(dlt))}</span>`;tween($("owed"),lastTotal,tot);$("ledgerCard").classList.remove("flash");void $("ledgerCard").offsetWidth;$("ledgerCard").classList.add("flash")}
   else if(lastTotal===null||tot===lastTotal){$("owed").textContent=inr(tot);if(lastTotal===null)$("delta").innerHTML=""}
   lastTotal=tot;
+  $("nShops").textContent=S.debtors.length;
   const max=Math.max(...S.debtors.map(d=>d.owed),1);
   $("ledger").innerHTML=S.debtors.map(d=>{const st=d.status==="settled";const t=st?"settled":d.tone;
     return `<button type="button" class="row" data-id="${d.id}" aria-label="${esc(d.name)}, ${d.owed?"owes "+inr(d.owed):"paid in full"}, ${t}: open chat"><span class="nm">${esc(d.name)}<small>${esc(d.city)}</small></span><span class="tone t-${t}">${t}</span><span class="amt ${d.owed?"":"zero"}">${d.owed?inr(d.owed):"Paid ✓"}</span><span class="bar"><i style="width:${d.owed/max*100}%;background:${color(d.id)}"></i></span></button>`}).join("");
