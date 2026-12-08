@@ -25,6 +25,7 @@ from ..memory import RelationshipMemory
 from ..pipeline import Pipeline
 from . import owner_agent
 from .owner_agent import OwnerAgent
+
 from ..promises import parse_amount, reliability_score
 from ..schemas import Decision, Intent, Invoice, Tone
 
@@ -136,7 +137,10 @@ class DemoSession:
         q = query.strip().lower()
         if q.isdigit():
             n = int(q)
-            return self.items[n - 1] if 1 <= n <= len(self.items) else None
+            if not 1 <= n <= len(self.items):
+                return None
+            d = self.items[n - 1]
+            return self.decs.get(d.debtor_id, d)      # today's plan, even if it changed since the brief
         for d in self.debtors:
             if q and (q in d.name.lower() or q in d.shop.lower()) and d.id in self.decs:
                 return self.decs[d.id]
@@ -204,7 +208,8 @@ class DemoSession:
     def _card(self, d: Decision) -> None:
         deb = self._deb(d.debtor_id)
         lines = [f"**{deb.name} -- {d.tone.value}** {TONE_EMOJI[d.tone]}"]
-        lines += [("🧠 " + e[8:]) if e.startswith("Memory: ") else f"- {e}" for e in d.evidence]
+        lines += [("📝 " + e[8:]) if e.startswith("Memory: Owner,") else ("🧠 " + e[8:]) if e.startswith("Memory: ")
+                  else f"- {e}" for e in d.evidence]
         lines.append("")
         if d.tone in (Tone.WARM, Tone.FIRM, Tone.PLAN):
             lines += [self._draft_label(d.draft), f"_{d.draft}_", "",
@@ -238,6 +243,8 @@ class DemoSession:
         deb = self._deb(did)
         if self.status.get(did) == "settled":
             return self._say(f"{deb.name} ne already paisa de diya hai. Reminder nahi bhejunga ✋")
+        if d.tone in (Tone.PAUSE, Tone.ESCALATE) or not d.draft.strip():
+            return self._say(f"{deb.name} ke liye abhi koi message nahi hai (plan: {d.tone.value}). Nothing sent.")
         res = guardian.check(d.draft, d.tone, owner_approved=approved)
         self._t(f"guardian -> {'ok' if res.ok else res.violations}")
         if not res.ok:

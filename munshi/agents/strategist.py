@@ -12,6 +12,7 @@ from datetime import date
 from ..memory import RelationshipMemory
 from ..promises import reliability_score
 from ..schemas import Debtor, Decision, Invoice, Promise, Tone
+from .negotiator import HARDSHIP_RE
 
 HARDSHIP_WORDS = ("lost", "father", "husband", "death", "illness", "hospital",
                   "gently", "struggling", "tabiyat")
@@ -63,7 +64,9 @@ def decide(debtor: Debtor, invoices: list[Invoice], promises: list[Promise],
                         f"{debtor.name} is not responding on Rs {inr(total)}. Owner should decide.", ev)
 
     # 3. Hardship: never pressure.
-    if any(w in text for w in HARDSHIP_WORDS):
+    # the reply reader's grief / illness / disaster words too (Hinglish, Devanagari, Tamil): an owner's note like
+    # "Ramesh bimaar hai" must pause him as surely as "hospital"
+    if any(w in text for w in HARDSHIP_WORDS) or HARDSHIP_RE.search(text):
         return Decision(debtor.id, Tone.PAUSE,
                         f"Signs of hardship for {debtor.name}. Go gently; owner to call personally.", ev)
 

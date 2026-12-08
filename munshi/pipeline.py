@@ -117,18 +117,21 @@ class Pipeline:
             "others": [d.name.split()[0] for d in self.debtors if d.id != debtor.id],
         }
 
+    def decide_one(self, debtor_id: str, day: date) -> Decision | None:
+        """Today's plan for one customer (None when nothing is owed). Also used when the owner teaches Munshi
+        something new about a customer, so the plan changes at once, not tomorrow."""
+        d = next(x for x in self.debtors if x.id == debtor_id)
+        dec = strategist.decide(d, self.invoices, self.promises, day, self.memory,
+                                msmed_eligible=self.msmed_eligible,
+                                silent_days=self.silent_days(d.id, day),
+                                formal_sent_on=self.formal_sent.get(d.id))
+        if not dec.needs_owner_approval:           # nothing owed: say nothing
+            return None
+        dec.draft = negotiator.draft(dec, d, self._context(d, day))
+        return guardian.apply(dec)
+
     def decisions(self, day: date) -> list[Decision]:
-        out: list[Decision] = []
-        for d in self.debtors:
-            dec = strategist.decide(d, self.invoices, self.promises, day, self.memory,
-                                    msmed_eligible=self.msmed_eligible,
-                                    silent_days=self.silent_days(d.id, day),
-                                    formal_sent_on=self.formal_sent.get(d.id))
-            if not dec.needs_owner_approval:       # nothing owed: say nothing
-                continue
-            dec.draft = negotiator.draft(dec, d, self._context(d, day))
-            out.append(guardian.apply(dec))
-        return out
+        return [dec for d in self.debtors if (dec := self.decide_one(d.id, day))]
 
     def morning(self, day: date) -> tuple[brief_mod.Brief, str, list[Decision]]:
         closed = self.close_promises(day)
