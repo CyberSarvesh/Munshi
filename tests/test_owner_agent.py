@@ -254,6 +254,13 @@ def test_a_paused_customer_gets_nothing_from_a_number_reply():
     assert "koi message nahi" in s.owner_chat[-1]["text"] and len(s.debtor_chats["d1"]) == 0
 
 
+def test_buttons_written_as_text_become_buttons(script):
+    steps, _ = script
+    s = DemoSession()
+    steps += [say("Theek hai.\n\n<suggest_replies>\n  <option>Lakshmi ka draft</option>\n  <option>Sharma ji?</option>\n</suggest_replies>")]
+    turn(s, "kya haal hai")
+    assert s.owner_chat[-1]["text"] == "Theek hai." and s.suggestions == ["Lakshmi ka draft", "Sharma ji?"]
+
 
 def test_code_pauses_even_when_the_model_ignores_the_owner(script):
     steps, _ = script

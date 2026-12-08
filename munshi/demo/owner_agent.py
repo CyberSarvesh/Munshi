@@ -370,11 +370,22 @@ class OwnerAgent:
         if not final and len(msgs) > 2:                          # it acted but never answered: ask once, no tools
             msg = sie.chat(msgs + [{"role": "user", "content": "(Answer the owner now, in 1-4 short lines.)"}])
             final = _clean((msg or {}).get("content"))
+        final = self._leaked_buttons(final)
         if final:
             self.s._say(final)
         elif self.s.owner_chat[-1]["who"] == "owner":            # it acted but said nothing: still answer
             self.s._say("Ho gaya ✅")
         return True
+
+    def _leaked_buttons(self, text: str) -> str:
+        """Some models write the suggest_replies call as text. Turn it into buttons, not raw tags on screen."""
+        m = re.search(r"<suggest_replies>(.*?)(?:</suggest_replies>|$)", text or "", flags=re.S)
+        if not m:
+            return text
+        opts = re.findall(r"<option>(.*?)</option>", m.group(1), flags=re.S)
+        if opts and not self.s.suggestions:
+            self.t_suggest_replies(opts)
+        return (text[:m.start()] + text[m.end():]).strip()
 
     def s_business(self) -> str:
         from .session import BUSINESS
