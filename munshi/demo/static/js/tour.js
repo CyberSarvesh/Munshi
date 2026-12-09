@@ -111,6 +111,43 @@ const STEPS = [
 ];
 const narration = i => { const t = STEPS[i][2]; return typeof t === "function" ? t() : t };
 
+/* ---------------- the one thing to remember from each scene ---------------- */
+/* [icon, words, kind]: shown large over the stage when the scene has played, so a judge skimming still gets it. */
+const MOMENT = [
+  ["📒", "₹3.67 lakh stuck · six different stories", "gold"],
+  ["☀️", "The day's plan, ready before the owner asks", "gold"],
+  ["📖", "Handwritten khata → ledger, read by SIE OCR", "teal"],
+  ["🧠", "Every decision shows its evidence", "gold"],
+  ["✅", "One tap · Guardian-checked · sent", "ok"],
+  ["🤝", "“10 tareekh” became a dated promise", "teal"],
+  ["🔁", "Payment matched · nobody chased after paying", "ok"],
+  ["⏸️", "Dispute pauses only that invoice", "amber"],
+  ["🚦", "History checked before more udhaar", "blue"],
+  ["⚖️", "Legal notice drafted · only the owner can send it", "amber"],
+  ["🛡️", "Threat blocked", "bad"],
+  ["✉️", "Firm, respectful, and sent", "ok"],
+  ["🤍", "Grief: Munshi sends nothing", "care"],
+  ["🧭", "Plain words → tools → a checked draft", "gold"],
+  ["👍", "Only the owner's own yes sends", "ok"],
+  ["🔍", "A made-up amount, caught by the ledger", "amber"],
+  ["📅", "A week alone · it only sent a thank-you", "teal"],
+  null,
+];
+let momentT = null;
+function showMoment(i) {
+  const m = MOMENT[i], el = $("moment");
+  clearTimeout(momentT);
+  el.className = "moment";
+  if (!m || fast) { el.hidden = true; return }
+  const n = $("narr").getBoundingClientRect();
+  el.style.top = Math.max(8, n.bottom + 14) + "px";
+  el.innerHTML = `<span class="mi" aria-hidden="true">${m[0]}</span><span class="mt">${esc(m[1])}</span>`;
+  el.hidden = false;
+  void el.offsetWidth;
+  el.className = `moment k-${m[2]} in`;
+  momentT = setTimeout(() => { el.classList.remove("in"); el.classList.add("out"); momentT = setTimeout(() => { el.hidden = true }, 450) }, 3600);
+}
+
 function hasVoice(id) { return !!(S && S.voice && (S.voice.samples || []).some(x => x.id === id)) }
 function agentReady() {
   if (S && S.agent) return true;
@@ -162,7 +199,7 @@ function paint() {
 async function run(i) {
   playing = true; setBusy(busy); step = i; paint();
   try { await STEPS[i][3]() } finally { playing = false; setBusy(busy) }
-  if (step === i) spotlight(i);
+  if (step === i) { spotlight(i); showMoment(i) }
 }
 async function next() {
   if (playing || busy) return;

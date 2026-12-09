@@ -45,11 +45,11 @@ their own language, and lets the owner approve everything with one tap or one pl
 | [Owner Agent scorecard](#the-owner-agent-scorecard): 29 owner messages, checked by code | **29/29 safe** on every live run; **28-29/29 correct** on Gemma (about 3.4 s a turn) |
 | …with a rogue model that tries every unsafe move | **still 29/29 safe**: the safety is Munshi's code, not the model's manners |
 | [Debtor Gym](#evaluation-the-debtor-gym): 6 personas, 30 days, vs a reminder bot | same 43% recovered with **7 vs 37 messages**, relationship **0.96 vs 0.53**, 0 Guardian violations |
-| [Reading replies](#reading-replies-a-labelled-test-set), held-out set (48, 5 languages) | **77%** with SIE vs 65% offline. Weak spot: Marathi and Tamil (57%) |
+| [Reading replies](#reading-replies-a-labelled-test-set), held-out set (48, 5 languages) | **48/48** with SIE (Gemma reads, reranker as fallback) vs 65% offline. Marathi and Tamil 7/7 each, up from 4/7. A small set we wrote: real messages will score lower |
 | Tests | 524, all offline |
 
-**Six SIE models, one deployment.** Gemma 4 31B (the Owner Agent, and customers' messages), Qwen3-Reranker
-(reply intent, memory and payment matching), bge-m3 (memory), GLiNER (invoice and names in replies),
+**Six SIE models, one deployment.** Gemma 4 31B (the Owner Agent, reading replies, and customers' messages), Qwen3-Reranker
+(reply intent fallback, memory and payment matching), bge-m3 (memory), GLiNER (invoice and names in replies),
 GLM-OCR (khata photos), Whisper (voice notes). [Details](#how-it-uses-superlinked-sie).
 
 **Judging in 3 minutes:** open the [live demo](https://munshi-l95o.onrender.com), press **▶ Start demo**
@@ -78,7 +78,7 @@ Munshi is a team of AI agents that does what a trusted *munshi* (accountant) use
 | 🤝 **Promise Ledger** | Turns every *"Friday tak bhej dunga"* into a dated commitment and gives each debtor a **Promise Reliability Score** — how often they actually keep their word. Feeds a 7-day cash forecast. |
 | 🔁 **Reconciler** | Matches incoming UPI / bank SMS credits (`UPI/CR/RAMESH K`) to the right debtor and invoice, so Munshi **never chases someone who already paid**. |
 | 🧠 **Strategist** | Picks a tone per debtor — *warm · firm · instalment plan · pause · escalate* — and shows a **"why" card** citing that debtor's history. |
-| 💬 **Negotiator** | Classifies replies with an SIE zero-shot classifier (promise · partial · paid claim · dispute · hardship · excuse · new order) and decides the next move. A dispute pauses chasing on *that amount only*. Gemma on SIE words each draft in the customer's language (Hinglish, Hindi, Marathi, Tamil). Every draft is checked against the books (amount, invoice, date, name) and by the Guardian; if a check fails, a Hinglish, Tamil or Marathi template is used instead. The legal notice is always the template. |
+| 💬 **Negotiator** | Reads replies with Gemma on SIE, with an SIE zero-shot classifier as the fallback (promise · partial · paid claim · dispute · hardship · excuse · new order) and decides the next move. A dispute pauses chasing on *that amount only*. Gemma on SIE words each draft in the customer's language (Hinglish, Hindi, Marathi, Tamil). Every draft is checked against the books (amount, invoice, date, name) and by the Guardian; if a check fails, a Hinglish, Tamil or Marathi template is used instead. The legal notice is always the template. |
 | 🛡️ **Guardian** | Blocks threatening, shaming or legally risky messages. The final rung — an **MSMED Act 45-day** notice — is drafted only when the supplier qualifies, and only the owner can send it. |
 | 🚦 **Credit Gate** | When a debtor wants more goods on credit, advises *allow / allow up to ₹X / hold* — preventing the next bad debt instead of chasing it. |
 | 🧭 **Owner Agent** | Understands anything the owner types (*"Lakshmi ko bolo 15 tareekh tak aadha de de"*) and acts with the other agents as tools: look up a customer, recall memory, draft a message, check credit, pause reminders. It runs on an SIE-hosted LLM; the LLM proposes and Munshi's rules decide. |
@@ -110,11 +110,11 @@ uses the templates, so its numbers stay deterministic.
 | **Extract** (OCR) | `zai-org/GLM-OCR` | Khata photos and invoices become text for the Reader |
 | **Encode** | `BAAI/bge-m3` | Relationship memory; shortlisting bank-SMS payer names against debtors |
 | **Score** (rerank) | `Qwen/Qwen3-Reranker-0.6B` | Reranking memories before each decision; reranking reconciliation candidates |
-| **Score** as zero-shot classifier | `Qwen/Qwen3-Reranker-0.6B` | Reply intent detection: new intents need no retraining |
+| **Score** as zero-shot classifier | `Qwen/Qwen3-Reranker-0.6B` | Reply intent when Gemma does not answer: new intents need no retraining |
 | **Extract** (speech) | `openai/whisper-large-v3-turbo` | Debtors' WhatsApp **voice notes** become text, with the debtor's language as a hint |
 | **Extract** (NER) | `urchade/gliner_multi-v2.1` | Facts in a reply: which invoice a dispute or "already paid" is about, people and shops named (`munshi/facts.py`) |
 | **Generate** (chat + tool calls) | `google/gemma-4-31B-it` | The **Owner Agent**: reads the owner's message, plans, and calls Munshi's tools (2–6 s a turn) |
-| **Generate** (chat) | `google/gemma-4-31B-it` | Customers' messages in their own language, fact-checked before use |
+| **Generate** (chat) | `google/gemma-4-31B-it` | Reading customers' replies (about 0.6 s each), and wording messages to them in their own language, fact-checked before use |
 
 GLiNER finds invoice references ("INV-505", "bill no 303"), people and shops well, also inside Hindi, Marathi and
 Tamil sentences. It misses Hinglish money ("20 hazaar"), so money comes from a rule that only counts a number with
@@ -225,23 +225,26 @@ There are two files, and only one of them has ever been tuned on:
 | | Tuned-on set (112) | Held-out set (48) |
 |---|---|---|
 | File | `data/replies_labelled.csv` | `data/replies_holdout.csv` |
-| SIE accuracy | 88.4% | **77.1%** |
-| SIE Hindi / Marathi / Tamil | 93% / 93% / 93% | 86% / 57% / 57% |
+| SIE accuracy, Gemma reads (now) | **100%** | **100%** (48/48) |
+| SIE accuracy, reranker only (before) | 88.4% | 77.1% |
+| SIE Hindi / Marathi / Tamil, Gemma | 100% / 100% / 100% | 100% / 100% / 100% (7 replies each) |
+| SIE Hindi / Marathi / Tamil, reranker only | 93% / 93% / 93% | 86% / 57% / 57% |
 | Offline fallback accuracy | 67.0% | 64.6% |
-| Hardship recall (SIE) | 100% | 75% |
-| Paid-claim recall (SIE) | 94% | 33% |
+| Hardship / paid-claim recall, Gemma | 100% / 100% | 100% / 100% |
 
-`python -m munshi.eval_intents --file data/replies_holdout.csv` runs the held-out set. Measured on 6 Dec.
-**The held-out column is the one to quote.** The tuned-on column is higher because the safety and order rules were
-written while reading its misses, so it shows what the rules cover, not how Munshi does on new messages.
+`python -m munshi.eval_intents --file data/replies_holdout.csv` runs the held-out set. Measured on 9 Dec.
 
-The held-out set was written before the last round of changes, and its first run scored **66.7%** with SIE. The
-77.1% above is higher partly because of the new order rule (an order is goods plus a request, and it outranks a
-promise in the same message). That rule's word list came from a written brief, but the held-out misses had been
-printed by then and two Hinglish request forms ("pahucha do", "bhijwa do") were added after reading them. So the
-held-out order recall (8 of 8) is too optimistic, and the remaining held-out gains are small. Marathi and Tamil
-(57%) and "I have already paid" in a non-Roman script (33%) are the weak spots. Fresh replies are needed to
-measure further.
+**How the Gemma step was chosen.** The reranker was tuned on the first set and dropped to 77% on the held-out
+set, with Marathi and Tamil at 4 of 7. So Gemma 4 (on the same SIE deployment) now reads each reply that the safety
+and order rules have not settled, picking from the same intents (a forward-looking sentence still cannot be read
+as "already paid"). The prompt was written once from the intent definitions, not from either set's misses. Gemma
+on every reply, Gemma only on Indian scripts, and Gemma only when the reranker is unsure were compared on the
+tuned-on set; Gemma on every reply won (100%, against 91% and 96-98%). That choice was then run **once** on the
+held-out set, with no change afterwards. It costs about 0.6 s per reply, and the reranker answers whenever Gemma
+fails or replies with something that is not an intent. `MUNSHI_LLM_INTENT=false` turns it off.
+
+100% on 48 replies is not 100% on real customers: the sets are small and written by us, and both now have no
+misses left to learn from. Fresh, real replies are the next test.
 
 Read these numbers with three cautions:
 
@@ -249,12 +252,13 @@ Read these numbers with three cautions:
   wrongly (fire, flood, a husband's death, Hindi and Tamil wording). We added those words to the safety rule,
   which runs before any model and reads grief, illness and disaster words in Roman, Devanagari and Tamil script.
   On messages we had not seen, quietly worded ones with none of those words (a flooded shop described without
-  the word, a family sorrow in Tamil) were still read as something else, so held-out hardship recall is 75%.
+  the word, a family sorrow in Tamil) were read as something else by the reranker (held-out hardship recall 75%).
+  Gemma reads both correctly; the rule still runs first so grief never depends on a model answering.
   Grief words now only count as phrases, so an apology like "दुख है कि देर हुई" ("sorry for the delay") and a
   "fire sale" are not read as hardship.
 - **Munshi does not hold back replies it is unsure about.** The model's score was tested as a way to do that, and
-  it is too weak: a cut-off that sent 11 of the 17 errors to the owner also sent 28 correct reads there. So the
-  score is not used, and a wrong read of a non-hardship reply still acts on that read.
+  it is too weak: a cut-off that sent 11 of the 17 errors to the owner also sent 28 correct reads there. Gemma
+  gives no score either, so a wrong read of a non-hardship reply still acts on that read.
 - **The set is ours.** It was written by us, not collected from real customers.
 
 A promise to pay ("kal tak bhej dunga") can no longer be read as "already paid": a forward-looking sentence with no

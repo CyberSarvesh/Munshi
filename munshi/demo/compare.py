@@ -19,23 +19,18 @@ SAMPLES = [
     {"text": "पैसे कल ही आपके खाते में डाल दिए थे", "lang": "Hindi", "truth": "paid_claim", "miss": True},
 ]
 
-# python -m munshi.eval_intents --file data/replies_holdout.csv (6 Dec 2026). Keep in step with the README.
-HELD_OUT = {"n": 48, "sie": 0.771, "offline": 0.646,
-            "by_language": {"Hindi": (0.86, 0.57), "Marathi": (0.57, 0.43), "Tamil": (0.57, 0.43)}}
+# python -m munshi.eval_intents --file data/replies_holdout.csv (9 Dec 2026). Keep in step with the README.
+HELD_OUT = {"n": 48, "sie": 1.0, "offline": 0.646,
+            "by_language": {"Hindi": (1.0, 0.57), "Marathi": (1.0, 0.43), "Tamil": (1.0, 0.43)}}
 
 
-def _how(text: str) -> str:
-    if negotiator.HARDSHIP_RE.search(text):
-        return "safety rule"          # grief and illness words win before any model
-    if negotiator.is_order(text):
-        return "order rule"
-    return "model"
+HOW = {"safety rule": "safety rule", "order rule": "order rule", "gemma": "Gemma on SIE", "reranker": "model"}
 
 
 def _read(text: str) -> dict:
-    intent, score = negotiator.classify_scored(text)
+    intent, score, how = negotiator.read_reply(text)   # grief and illness words win before any model
     f = facts.read(text)
-    return {"intent": intent.value, "score": round(score, 3), "how": _how(text), "facts": f.summary()}
+    return {"intent": intent.value, "score": round(score, 3), "how": HOW[how], "facts": f.summary()}
 
 
 def compare(text: str) -> dict:

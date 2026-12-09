@@ -36,15 +36,15 @@ async function openCmp() {
     `<div class="r"><span>All languages</span><span class="me">${pctOf(h.sie)}</span><span class="bot">${pctOf(h.offline)}</span></div>` +
     Object.entries(h.by_language).map(([k, v]) =>
       `<div class="r"><span>${esc(k)}</span><span class="me">${pctOf(v[0])}</span><span class="bot">${pctOf(v[1])}</span></div>`).join("") +
-    `</div><div class="method">Measured 6 Dec with <code>python -m munshi.eval_intents --file data/replies_holdout.csv</code>. The replies were written by us, not collected from customers.</div>`;
+    `</div><div class="method">Measured 9 Dec with <code>python -m munshi.eval_intents --file data/replies_holdout.csv</code>. The replies were written by us, not collected from customers.</div>`;
 }
 function closeCmp() { closeDialog("cmp") }
 
 function cmpCol(title, r, truth, cls) {
   if (!r) return `<div class="cmpcol ${cls}"><h4>${title}</h4><div class="sub">SIE is not reachable right now, so only the offline read is shown.</div></div>`;
   const ok = truth ? (r.intent === truth ? "y" : "n") : "";
-  const how = r.how === "model"
-    ? (cls === "s" ? "SIE zero-shot classifier (Qwen3 reranker)" : "local word-overlap stand-in")
+  const how = r.how === "Gemma on SIE" ? "Gemma 4 on SIE read it (the reranker is its fallback)"
+    : r.how === "model" ? (cls === "s" ? "SIE zero-shot classifier (Qwen3 reranker)" : "local word-overlap stand-in")
     : (r.how + ": decided before any model ran");
   return `<div class="cmpcol ${cls}"><h4>${title}</h4><div class="it ${ok}">${ok === "y" ? "✓ " : ok === "n" ? "✗ " : ""}${esc(INTENT_NAME[r.intent] || r.intent)}</div>` +
     `<div class="sub">${esc(how)}</div><div class="sub">Facts: ${esc(r.facts)}${cls === "s" ? " <i>(SIE GLiNER + rules)</i>" : " <i>(rules only)</i>"}</div></div>`;

@@ -98,17 +98,65 @@ def is_order(text: str) -> bool:
                 and not NOT_AN_ORDER_RE.search(text) and not TIME_ASK_RE.search(text))
 
 
-def classify_scored(text: str) -> tuple[Intent, float]:
-    """(intent, model score). The safety and order rules answer with score 1.0; they never ask the model."""
+# Gemma on SIE reads the reply first. Chosen on the tuned-on set (reranker 88% -> 100%), then run once on the
+# held-out set (77% -> 100%, Marathi and Tamil 57% -> 100%, 7 replies each). See the README.
+INTENT_SYSTEM = """You read one WhatsApp reply from an Indian shopkeeper who owes money to a distributor.
+Replies may be in Hinglish, Hindi, Marathi, Tamil or English. Pick the ONE intent that says what the
+shopkeeper mainly wants the distributor to do next:
+
+promise_to_pay  - will pay the full amount later, often naming a day or date
+partial_payment - is paying (or offers to pay) only part of the amount now, the rest later
+paid_claim      - says the money has ALREADY been paid or sent (asks the distributor to check)
+dispute         - disagrees with the bill or the goods: damaged, short, wrong rate, wrong bill, return
+hardship        - a real crisis: death, illness, hospital, accident, flood, fire, family emergency
+excuse          - vague delay with no date or amount: market is slow, give some time, will see
+new_order       - wants more goods sent (even if it also promises to pay)
+
+Answer with the intent name only."""
+
+_intent_cache: dict[tuple[str, tuple[str, ...]], str] = {}
+
+
+def _llm_intent(text: str, allowed: list[str]) -> str | None:
+    """Gemma's pick among `allowed`, or None (off, offline, failed, or an answer that is not one of them)."""
+    if not settings.llm_intent:
+        return None
+    key = (text, tuple(allowed))
+    if key in _intent_cache:
+        return _intent_cache[key]
+    msg = sie.chat([{"role": "system", "content": INTENT_SYSTEM},
+                    {"role": "user", "content": f"Allowed intents: {', '.join(allowed)}\n\nReply: {text}"}],
+                   model=settings.intent_model, temperature=0.0, max_tokens=12, timeout=20)
+    out = ((msg or {}).get("content") or "").strip().lower()
+    pick = next((a for a in sorted(allowed, key=len, reverse=True) if a in out), None)
+    if pick:
+        if len(_intent_cache) > 2000:
+            _intent_cache.clear()
+        _intent_cache[key] = pick
+    return pick
+
+
+def read_reply(text: str) -> tuple[Intent, float, str]:
+    """(intent, score, how). how: 'safety rule', 'order rule', 'gemma' or 'reranker'.
+    The rules answer with score 1.0 and never ask a model; so does Gemma (it gives no score)."""
     if HARDSHIP_RE.search(text):
-        return Intent.HARDSHIP, 1.0
+        return Intent.HARDSHIP, 1.0, "safety rule"
     if is_order(text):
-        return Intent.NEW_ORDER, 1.0
+        return Intent.NEW_ORDER, 1.0, "order rule"
     labels = dict(INTENT_LABELS)
     if FUTURE_RE.search(text) and not PAST_RE.search(text):
-        labels.pop(Intent.PAID_CLAIM.value)
+        labels.pop(Intent.PAID_CLAIM.value)          # "I will pay" is never "I have paid", for either model
+    pick = _llm_intent(text, list(labels))
+    if pick:
+        return Intent(pick), 1.0, "gemma"
     label, score = sie.classify(text, labels)
-    return Intent(label), score
+    return Intent(label), score, "reranker"
+
+
+def classify_scored(text: str) -> tuple[Intent, float]:
+    """(intent, model score). The safety and order rules answer with score 1.0; they never ask the model."""
+    intent, score, _ = read_reply(text)
+    return intent, score
 
 
 def classify_reply(text: str) -> Intent:

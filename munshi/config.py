@@ -38,6 +38,10 @@ class Settings:
     # used whenever a check fails or no LLM answers. false = templates only.
     llm_drafts: bool = os.getenv("MUNSHI_LLM_DRAFTS", "true").lower() == "true"
     llm_timeout: float = float(os.getenv("MUNSHI_LLM_TIMEOUT", "8"))
+    # Reading customers' replies: Gemma on SIE picks the intent (about 0.6 s), the reranker is the fallback.
+    # The safety and order rules still run first. false = reranker only.
+    llm_intent: bool = os.getenv("MUNSHI_LLM_INTENT", "true").lower() == "true"
+    intent_model: str = os.getenv("MUNSHI_INTENT_MODEL", agent_model)
 
     # Business profile - drives the legal escalation rules
     business_name: str = os.getenv("MUNSHI_BUSINESS_NAME", "Gupta Agencies")

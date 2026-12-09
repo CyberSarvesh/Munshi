@@ -2,13 +2,15 @@
 # Keep the free Render demo awake: Render puts a free service to sleep after 15 minutes with no visitors,
 # and waking it takes about a minute, which a judge sees as a grey loading page.
 #
-# One run pings /healthz (no session, no cookie), waits GAP seconds, and pings again, so with the workflow
-# starting a run every 10 minutes there is a ping about every 5, with room for GitHub starting runs late.
+# One run pings /healthz (no session, no cookie) every GAP seconds for LOOP_FOR seconds (at least twice).
+# GitHub starts scheduled runs late or skips them (one run in five hours has been seen), so the workflow
+# makes each run last almost six hours: a late start no longer leaves the demo asleep.
 # Waking takes about a minute: each try waits up to 75 s, and a 502/503 while it wakes is tried again,
 # up to WAKE_TRIES times (worst case about 6 minutes).
 #
 #   DEMO_URL=https://munshi-l95o.onrender.com scripts/keep_awake.sh
 #   DEMO_URL=http://127.0.0.1:8000 GAP=2 scripts/keep_awake.sh      # try it locally
+#   LOOP_FOR=20700 scripts/keep_awake.sh                             # keep pinging for 5 h 45 min
 #
 # It never fails the run: if the demo cannot be reached it says so as a warning, instead of a failure
 # email every 10 minutes while Render is down.
@@ -17,6 +19,7 @@ URL="${DEMO_URL:-https://munshi-l95o.onrender.com}"
 URL="${URL%/}/healthz"
 GAP="${GAP:-290}"
 WAKE_TRIES="${WAKE_TRIES:-4}"
+LOOP_FOR="${LOOP_FOR:-0}"
 
 ping_once() {
   local code start took
@@ -35,7 +38,12 @@ ping_once() {
   return 1
 }
 
+end=$(( $(date +%s) + LOOP_FOR ))
 ping_once
 sleep "$GAP"
 ping_once
+while (( $(date +%s) + GAP < end )); do
+  sleep "$GAP"
+  ping_once
+done
 exit 0
