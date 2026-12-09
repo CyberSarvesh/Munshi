@@ -3,7 +3,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Munshi · the AI munshi on WhatsApp</title>
 <meta name="description" content="Munshi recovers udhaar on WhatsApp without burning rishte: a team of AI agents on Superlinked SIE.">
-<meta name="theme-color" content="#0e1116">
+<meta name="theme-color" content="#07090d">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght,SOFT@9..144,400..800,50&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&family=Tiro+Devanagari+Hindi&display=swap">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23f5a524'/%3E%3Ctext x='32' y='45' font-size='38' text-anchor='middle' fill='%232a1700'%3E%E0%A4%AE%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="/static/css/app.css">
 <!-- Classic scripts, run in order after parsing: they share one global scope (util.js first, main.js last). -->
@@ -15,6 +18,7 @@
 <script defer src="/static/js/api.js"></script>
 <script defer src="/static/js/panels.js"></script>
 <script defer src="/static/js/tour.js"></script>
+<script defer src="/static/js/intro.js"></script>
 <script defer src="/static/js/main.js"></script>
 </head><body>
 <div class="app">
@@ -88,6 +92,29 @@
  <div id="finGym"></div>
  <div id="finAgent"></div>
  <div id="finTry"></div></div></div>
+<div class="intro" id="intro" role="dialog" aria-modal="true" aria-labelledby="introTitle" hidden>
+ <div class="intro-in">
+  <div class="intro-eyebrow"><span class="spark" aria-hidden="true"></span>Infer-a-Thon 2026 · Track 1 · Agentic Businesses in India</div>
+  <div class="intro-seal" aria-hidden="true"><span>म</span></div>
+  <h1 id="introTitle">Munshi</h1>
+  <p class="intro-lede">Recovers your <em>udhaar</em>.<br>Keeps your <em>rishte</em>.</p>
+  <p class="intro-sub">A team of AI agents on Superlinked SIE that reads the khata, remembers every customer's story and chases payments on WhatsApp: in their language, gently, and only with the owner's yes.</p>
+  <div class="intro-stats">
+   <div class="st"><div class="v"><span data-count="7">7</span><small> vs 37</small></div><div class="k">messages to recover the same 43% as a reminder bot</div></div>
+   <div class="st"><div class="v"><span data-count="29">29</span><small>/29</small></div><div class="k">owner turns safe, even with a rogue model</div></div>
+   <div class="st"><div class="v"><span data-count="0.96">0.96</span></div><div class="k">relationship kept, vs 0.53 for the bot</div></div>
+   <div class="st"><div class="v"><span data-count="6">6</span></div><div class="k">SIE models in one deployment, LLM included</div></div>
+  </div>
+  <div class="intro-agents" aria-label="The agents">
+   <span>🧭 Owner Agent</span><span>📖 Reader</span><span>💬 Negotiator</span><span>🤝 Promise Ledger</span><span>🔁 Reconciler</span><span>🧠 Strategist</span><span>🛡️ Guardian</span><span>🚦 Credit Gate</span>
+  </div>
+  <div class="intro-cta">
+   <button class="btn primary big" id="introGo">▶ Watch the 3-minute demo<kbd>Enter</kbd></button>
+   <button class="btn ghost big" id="introSkip">Explore on my own<kbd>Esc</kbd></button>
+  </div>
+  <div class="intro-foot">Mock data · nothing is really sent · every reply comes from the real agents</div>
+ </div>
+</div>
 <div class="toast" id="srvNote" role="status" aria-live="polite" hidden></div>
 <noscript><p style="padding:20px">Munshi's demo needs JavaScript.</p></noscript>
 </body></html>
